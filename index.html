@@ -922,6 +922,8 @@ img, video { max-width: 100%; height: auto; }
         }
     </style>
     <!-- CSS de Tailwind ya esta inline para evitar cargar CDN duplicado -->
+    <link rel="preconnect" href="https://unpkg.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <script src="https://unpkg.com/lucide@latest" onerror="window.lucide={createIcons:function(){}}"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
@@ -8023,8 +8025,8 @@ _sheetEgresosNegocio.forEach(e => {
                 }
             }
         }
-        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbyknFnZvkRz24lKW59c0z4S6wW64a7TLDFy-x2dtZjE6j0GXfj1H3uvq_I8vFnaeP56/exec';
-        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbyknFnZvkRz24lKW59c0z4S6wW64a7TLDFy-x2dtZjE6j0GXfj1H3uvq_I8vFnaeP56/exec';
+        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbyb6waJzgVifdNpybZdqPrtfHojuz5HUj4H3VPE6CfEgjsgKWav_y98vJu5kIbmKXI/exec';
+        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbyb6waJzgVifdNpybZdqPrtfHojuz5HUj4H3VPE6CfEgjsgKWav_y98vJu5kIbmKXI/exec';
         // ↗↗ COLA DE ENV?OS PENDIENTES ↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗
         // Cuando no hay internet, los POSTs se guardan en NDB.
         // Al recuperar conexión se reenvían automáticamente.
@@ -35640,22 +35642,27 @@ function verDetalleProveedor(tipo, id){
 
             // (saldos acumulados reemplazados por ganancias por ítem)
 
-            tbody.innerHTML = rowsFiltradas.map((r, idx) => {
+            // Solo se dibuja una parte de las filas (antes se dibujaban TODAS: con un período largo eran miles de filas
+            // y decenas de miles de imágenes, y la pantalla se congelaba). Los totales de abajo usan todas las filas.
+            const _regFirma = String(desde) + '|' + String(hasta) + '|' + rowsFiltradas.length;
+            if (window._regFirmaUlt !== _regFirma) { window._regFirmaUlt = _regFirma; window._regLimite = 300; }
+            const _regLim = window._regLimite || 300;
+            tbody.innerHTML = rowsFiltradas.slice(0, _regLim).map((r, idx) => {
                 const cliObj = r.esSinCliente ? null : _cliMap[String(r.quien||'').trim().toUpperCase()];
                 const _cliSeed = encodeURIComponent(String(r.quien||'?').trim().toLowerCase());
                 const _cliAvatarUrl = `https://api.dicebear.com/9.x/initials/svg?seed=${_cliSeed}&backgroundColor=${r.color.replace('#','')}&fontSize=38&fontWeight=700`;
                 const _cliFotoRaw = r.quienFotoUrl || (cliObj ? (cliObj.foto || cliObj.imagen || '') : '');
                 const cliFoto = _cliFotoRaw
-                    ? `<img src="${driveUrl(_cliFotoRaw)}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;flex-shrink:0;border:2px solid ${r.color}33;" onerror="this.onerror=null;this.src='${_cliAvatarUrl}'">`
-                    : `<img src="${_cliAvatarUrl}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;flex-shrink:0;border:2px solid ${r.color}55;">`
+                    ? `<img loading="lazy" decoding="async" src="${driveUrl(_cliFotoRaw)}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;flex-shrink:0;border:2px solid ${r.color}33;" onerror="this.onerror=null;this.src='${_cliAvatarUrl}'">`
+                    : `<img loading="lazy" decoding="async" src="${_cliAvatarUrl}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;flex-shrink:0;border:2px solid ${r.color}55;">`
 
                 const _prodSeed = encodeURIComponent(String(r.detalle||r.prodFotoKey||'?').trim().toLowerCase());
                 const _prodColor = r.color.replace('#','');
                 const _prodAvatarUrl = `https://api.dicebear.com/9.x/initials/svg?seed=${_prodSeed}&backgroundColor=${_prodColor}&fontSize=36&fontWeight=700`;
                 const _prodFotoRaw = r.prodFotoUrl || '';
                 const prodFoto = _prodFotoRaw
-                    ? `<img src="${driveUrl(_prodFotoRaw)}" style="width:26px;height:26px;border-radius:6px;object-fit:cover;flex-shrink:0;" onerror="this.onerror=null;this.src='${_prodAvatarUrl}'">`
-                    : `<img src="${_prodAvatarUrl}" style="width:26px;height:26px;border-radius:6px;object-fit:cover;flex-shrink:0;border:1px solid ${r.color}44;">`;
+                    ? `<img loading="lazy" decoding="async" src="${driveUrl(_prodFotoRaw)}" style="width:26px;height:26px;border-radius:6px;object-fit:cover;flex-shrink:0;" onerror="this.onerror=null;this.src='${_prodAvatarUrl}'">`
+                    : `<img loading="lazy" decoding="async" src="${_prodAvatarUrl}" style="width:26px;height:26px;border-radius:6px;object-fit:cover;flex-shrink:0;border:1px solid ${r.color}44;">`;
 
                 const _ganEfDisp  = (r.tipo==='VENTA' && !r.esGanancias && !r.esConsumoNegocio) ? Number(r.ganEf  || 0) : null;
                 const _ganCrDisp  = (r.tipo==='VENTA' && !r.esGanancias && !r.esConsumoNegocio) ? Number(r.ganCr  || 0) : null;
@@ -35758,6 +35765,9 @@ function verDetalleProveedor(tipo, id){
                                 style="width:18px;height:18px;border-radius:4px;border:1px solid #ef444455;background:#ef444412;color:#ef4444;font-size:11px;font-weight:900;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .15s;margin-left:2px;"
                                 onmouseover="this.style.background='#ef444430';this.style.borderColor='#ef4444'"
                                 onmouseout="this.style.background='#ef444412';this.style.borderColor='#ef444455'">✕</button>` : ''}
+                            ${(_puedeElim && _rIdSheet) ? `<button onclick="editarFechaRegistro('${r.tipo}','${_rIdSheet}','${_rDetalleSafe}','${String(r.fecha||'').replace(/'/g,'')}')"
+                                title="Editar fecha y hora"
+                                style="width:18px;height:18px;border-radius:4px;border:1px solid #f59e0b55;background:#f59e0b12;color:#f59e0b;font-size:11px;font-weight:900;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;">✎</button>` : ''}
                         </div>
                     </td>
                     <td style="padding:6px 12px;text-align:center;">
@@ -35802,7 +35812,9 @@ function verDetalleProveedor(tipo, id){
                     <td style="padding:10px 12px;text-align:right;font-size:12px;font-weight:900;font-family:monospace;color:#fca5a5;letter-spacing:.02em;">${_ganCrDisp === null ? '<span style="color:var(--s-700,#334155);font-size:9px;">—</span>' : (()=>{ const v = (_crDisplay||0) - (_ganCrDisp||0); return v > 0 ? '$'+Utils.fmt(v) : '<span style="color:#475569;">$0</span>'; })()}</td>
                     <td style="padding:10px 12px;text-align:right;font-size:12px;font-weight:900;font-family:monospace;color:#cbd5e1;letter-spacing:.02em;">${_ganTotDisp === null ? '<span style="color:var(--s-700,#334155);font-size:9px;">—</span>' : (()=>{ const v = (mostrarTotDoble ? totConGanancia : r.tot) - (_ganTotDisp||0); return v > 0 ? '$'+Utils.fmt(v) : '<span style="color:#475569;">$0</span>'; })()}</td>
                 </tr>`;
-            }).join('');
+            }).join('') + (rowsFiltradas.length > _regLim
+                ? '<tr><td colspan="18" style="padding:14px;text-align:center;"><button onclick="window._regLimite=(window._regLimite||300)+300;renderRegistros();" style="background:var(--acc-500,#10b981);color:#000;font-weight:900;font-size:12px;padding:10px 20px;border:none;border-radius:12px;cursor:pointer;text-transform:uppercase;">Mostrar 300 más (se ven ' + _regLim + ' de ' + rowsFiltradas.length + ')</button></td></tr>'
+                : '');
 
             // Totales
             const sumEf  = rowsFiltradas.reduce((s,r)=>s+r.ef, 0);
@@ -40601,7 +40613,13 @@ setTimeout(function() {
     // La sincronización con Sheets es asíncrona: mientras el analizador esté abierto,
     // refresca importes y listas sin exigir al usuario que cambie de pantalla.
     let reintentosSinDatos=0;
-    setInterval(()=>{ if(!view.classList.contains('hidden')) { render(); reintentosSinDatos++; if(!rows().length && reintentosSinDatos%6===0) forceDataRefresh(); } },1500);
+    let _finFirma='',_finUlt=0;
+    const _finFirmaActual=()=>{ try{ const L=a=>(typeof a!=='undefined'&&a&&a.length)||0;
+      return [L(typeof _sheetVentas!=='undefined'?_sheetVentas:0),L(typeof _sheetCompras!=='undefined'?_sheetCompras:0),L(typeof _sheetIngresos!=='undefined'?_sheetIngresos:0),L(typeof _sheetEgresos!=='undefined'?_sheetEgresos:0),L(typeof _sheetIngresosNegocio!=='undefined'?_sheetIngresosNegocio:0),L(typeof _sheetEgresosNegocio!=='undefined'?_sheetEgresosNegocio:0),L(typeof _sheetProductos!=='undefined'?_sheetProductos:0),
+        ['finMode','finFrom','finTo','finScope','finSuper','finCategory','finSubcategory','finProveedor','finEstado'].map(i=>{const e=document.getElementById(i);return e?e.value:''}).join('|')].join('/'); }catch(e){ return String(Date.now()); } };
+    // Antes se redibujaba TODO el analizador cada 1,5 s aunque no hubiera nada nuevo. Ahora solo si cambió algún dato o filtro
+    // (y, por las dudas, como máximo cada 20 s para tomar ediciones que no cambian cantidades).
+    setInterval(()=>{ if(!view.classList.contains('hidden')) { const f=_finFirmaActual(), ahora=Date.now(); if(f!==_finFirma||ahora-_finUlt>20000){ _finFirma=f; _finUlt=ahora; render(); } reintentosSinDatos++; if(!rows().length && reintentosSinDatos%6===0) forceDataRefresh(); } },1500);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',build);else build();
 })();
@@ -43838,6 +43856,103 @@ window.spToggleColumnas = function () {
             }
         } catch (e) { console.warn('[compra autoguardado]', e); }
         return r;
+    };
+})();
+</script>
+<script id="editarFechaRegistroScript">
+/* Estadísticas > Registros: lápiz ✎ para cambiar la fecha y hora de un registro (y que cambie también en el Sheet). */
+(function () {
+    var CFG = {
+        'VENTA':        function (id, f) { return { tipo: 'actualizar_venta',   idVenta: id, IDVENTAS: id, fecha: f }; },
+        'COMPRA':       function (id, f) { return { tipo: 'actualizar_compra',  idCompra: id, IDCOMPRAS: id, fecha: f }; },
+        'INGRESO':      function (id, f) { return { tipo: 'actualizar_ingreso', IDINGRESOS: id, id: id, fecha: f }; },
+        'EGRESO':       function (id, f) { return { tipo: 'actualizar_egreso',  IDEGRESOS: id, id: id, fecha: f }; },
+        'ING. NEGOCIO': function (id, f) { return { tipo: 'actualizar_ingneg',  id: id, IDINGRESOSNEGOCIO: id, fecha: f }; },
+        'EGR. NEGOCIO': function (id, f) { return { tipo: 'actualizar_egrneg',  id: id, IDEGRESOSNEGOCIO: id, fecha: f }; }
+    };
+    function limpiarId(x) { return String(x == null ? '' : x).replace(/^sheet_[VCIE]_/, '').trim(); }
+    function pad(n) { return String(n).padStart(2, '0'); }
+    function aInput(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
+    function aSheet(d) { return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
+    function listas(tipo) {
+        var a = [];
+        try {
+            if (tipo === 'VENTA') {
+                if (typeof _sheetVentas !== 'undefined') a.push(_sheetVentas);
+                if (typeof historial !== 'undefined') a.push(historial);
+                if (typeof _sheetVentasRaw !== 'undefined') a.push(_sheetVentasRaw);
+            } else if (tipo === 'COMPRA') { if (typeof _sheetCompras !== 'undefined') a.push(_sheetCompras); }
+            else if (tipo === 'INGRESO') { if (typeof _sheetIngresos !== 'undefined') a.push(_sheetIngresos); }
+            else if (tipo === 'EGRESO') { if (typeof _sheetEgresos !== 'undefined') a.push(_sheetEgresos); }
+            else if (tipo === 'ING. NEGOCIO') { if (typeof _sheetIngresosNegocio !== 'undefined') a.push(_sheetIngresosNegocio); }
+            else if (tipo === 'EGR. NEGOCIO') { if (typeof _sheetEgresosNegocio !== 'undefined') a.push(_sheetEgresosNegocio); }
+        } catch (e) {}
+        return a;
+    }
+    function cambiarLocal(tipo, id, d) {
+        var txt = aSheet(d), n = 0;
+        listas(tipo).forEach(function (arr) {
+            (arr || []).forEach(function (x) {
+                if (!x) return;
+                var ids = [x.idSheet, x.IDVENTAS, x.IDCOMPRAS, x.IDINGRESOS, x.IDEGRESOS, x.IDINGRESOSNEGOCIO, x.IDEGRESOSNEGOCIO, x.idVenta, x.id];
+                if (ids.some(function (v) { return v != null && limpiarId(v) === id; })) {
+                    x.fecha = txt; x.fechaISO = txt;
+                    if (x.FECHA !== undefined) x.FECHA = txt;
+                    n++;
+                }
+            });
+        });
+        return n;
+    }
+    function cerrar() { var m = document.getElementById('modalEditarFechaReg'); if (m) m.remove(); }
+
+    window.editarFechaRegistro = function (tipo, idSheet, detalle, fechaActual) {
+        if (!CFG[tipo]) { mostrarToast('Este tipo de registro no se puede editar', 'error'); return; }
+        var id = limpiarId(idSheet);
+        if (!id) { mostrarToast('Este registro no tiene ID', 'error'); return; }
+        cerrar();
+        var d0 = (typeof _fechaAFecha === 'function' ? _fechaAFecha(fechaActual) : null) || new Date();
+        var m = document.createElement('div');
+        m.id = 'modalEditarFechaReg';
+        m.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px;';
+        m.innerHTML =
+            '<div style="background:var(--s-900,#0f172a);border:2px solid #f59e0b;border-radius:20px;padding:22px;width:100%;max-width:380px;">' +
+            '<div style="font-size:14px;font-weight:900;color:#f59e0b;text-transform:uppercase;margin-bottom:4px;">✎ Editar fecha y hora</div>' +
+            '<div style="font-size:11px;color:#94a3b8;font-weight:700;margin-bottom:12px;">' + String(tipo) + ' · ' + String(detalle || '').replace(/[<>&]/g, '') + '</div>' +
+            '<input type="datetime-local" step="1" id="efrInput" value="' + aInput(d0) + '" style="width:100%;background:#020617;color:white;border:2px solid #334155;border-radius:12px;padding:12px;font-size:15px;font-weight:800;color-scheme:dark;outline:none;">' +
+            '<div style="font-size:10px;color:#fbbf24;font-weight:700;margin-top:10px;line-height:1.4;">Se cambia la fecha de todo el registro (si es una venta o compra con varios productos, se cambian todas sus filas) y también en la hoja de Google Sheets. Los pagos que se hicieron después (PAGO VENTAS, PAGO COMPRAS…) mantienen su propia fecha.</div>' +
+            '<div id="efrEstado" style="font-size:11px;font-weight:800;min-height:16px;margin-top:8px;color:#94a3b8;"></div>' +
+            '<div style="display:flex;gap:10px;margin-top:12px;">' +
+            '<button id="efrCancelar" style="flex:1;padding:12px;background:#1e293b;color:#94a3b8;font-weight:900;font-size:12px;border:none;border-radius:12px;cursor:pointer;text-transform:uppercase;">Cancelar</button>' +
+            '<button id="efrGuardar" style="flex:1.4;padding:12px;background:#f59e0b;color:#000;font-weight:900;font-size:12px;border:none;border-radius:12px;cursor:pointer;text-transform:uppercase;">Guardar</button></div></div>';
+        document.body.appendChild(m);
+        m.addEventListener('click', function (e) { if (e.target === m) cerrar(); });
+        document.getElementById('efrCancelar').onclick = cerrar;
+        document.getElementById('efrGuardar').onclick = function () {
+            var v = document.getElementById('efrInput').value;
+            var d = v ? new Date(v) : null;
+            if (!d || isNaN(d.getTime())) { mostrarToast('Elegí una fecha y hora válidas', 'error'); return; }
+            var btn = document.getElementById('efrGuardar'), est = document.getElementById('efrEstado');
+            btn.disabled = true; btn.style.opacity = '.6';
+            est.textContent = '☁ Guardando en el Sheet…'; est.style.color = '#fbbf24';
+            cambiarLocal(tipo, id, d);
+            try { if (typeof renderRegistros === 'function') renderRegistros(); } catch (e) {}
+            try { if (typeof _guardarCache === 'function') _guardarCache(); } catch (e) {}
+            var res;
+            try { res = fetchSheets({ method: 'POST', body: JSON.stringify(CFG[tipo](id, aSheet(d))) }); } catch (e) { res = null; }
+            Promise.resolve(res).then(function (r) {
+                if (r && r.ok) {
+                    est.textContent = '✅ Guardado en el Sheet' + (r.filas != null ? ' (' + r.filas + ' fila' + (r.filas === 1 ? '' : 's') + ')' : ''); est.style.color = '#34d399';
+                    setTimeout(cerrar, 900);
+                } else {
+                    est.textContent = '⚠ No llegó al Sheet todavía (se reintenta solo). Ya se ve cambiado en la app.'; est.style.color = '#f87171';
+                    btn.disabled = false; btn.style.opacity = '1';
+                }
+            }).catch(function () {
+                est.textContent = '⚠ No llegó al Sheet todavía. Ya se ve cambiado en la app.'; est.style.color = '#f87171';
+                btn.disabled = false; btn.style.opacity = '1';
+            });
+        };
     };
 })();
 </script>
