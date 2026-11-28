@@ -6228,7 +6228,7 @@ _sheetProductos.forEach(p => {
             carrito = [];
             window._efectivoAutoFillFlag = false;
             document.getElementById('inputEfectivo').value = '';
-            document.getElementById('inputCliente').value = 'Publico General';
+            document.getElementById('inputCliente').value = 'PUBLICO GENERAL';
             { const _fv = document.getElementById('inputFechaVenta');
               if (_fv) { const _n = new Date(); const _pad = x => String(x).padStart(2,'0');
                   _fv.value = _n.getFullYear()+'-'+_pad(_n.getMonth()+1)+'-'+_pad(_n.getDate())+'T'+_pad(_n.getHours())+':'+_pad(_n.getMinutes());
@@ -7130,7 +7130,17 @@ function confirmarVenta() {
         _sheetProductos.map(p => [p.nombre.toUpperCase(), p])
     );
 
-    const cliente  = document.getElementById('inputCliente').value.trim() || 'Consumidor Final';
+    // El nombre se guarda tal cual está en la tabla CLIENTES (ej. PUBLICO GENERAL en mayúsculas), no como se tipeó
+    const cliente  = (function () {
+        const t = document.getElementById('inputCliente').value.trim() || 'Consumidor Final';
+        const k = t.toUpperCase();
+        if (k === 'PUBLICO GENERAL') return 'PUBLICO GENERAL';
+        try {
+            const c = (typeof clientesDB !== 'undefined' ? clientesDB : []).find(x => String(x.nombre || '').trim().toUpperCase() === k);
+            if (c && String(c.nombre).trim()) return String(c.nombre).trim();
+        } catch (e) {}
+        return t;
+    })();
     if (!_clienteVentaEsValido(cliente)) {
         validarClienteVentaInput();
         mostrarModalClienteVentaInvalido();
@@ -32197,7 +32207,7 @@ function obtenerDetalleCaja() {
                 tipo: 'Venta efectivo',
                 ts: tsFechaCajaOp(v.fechaISO || v.fecha),
                 fecha: fmtFechaCajaOp(v.fechaISO || v.fecha),
-                detalle: limpiarTextoCaja(v.cliente || 'Publico general'),
+                detalle: limpiarTextoCaja(v.cliente || 'PUBLICO GENERAL'),
                 imagen: '',
                 inicial: String(v.cliente || 'V').trim().charAt(0).toUpperCase() || 'V',
                 monto: totalVentaEf
@@ -32215,7 +32225,7 @@ function obtenerDetalleCaja() {
 
             const imgVenta = resolverImgProductoCaja(itemVenta);
             const detalleProd = limpiarTextoCaja(itemVenta.nombre || v.producto || '-');
-            const detalleCliente = limpiarTextoCaja(v.cliente || 'Publico general');
+            const detalleCliente = limpiarTextoCaja(v.cliente || 'PUBLICO GENERAL');
             const detalleFull = detalleProd + ' · ' + detalleCliente;
 
             opsEntradas.push({
@@ -42496,7 +42506,7 @@ setTimeout(function() {
     function actual() {
         var f = document.getElementById('inputFechaVenta');
         return {
-            cliente: (document.getElementById('inputCliente') || {}).value || 'Publico General',
+            cliente: (document.getElementById('inputCliente') || {}).value || 'PUBLICO GENERAL',
             efectivo: (document.getElementById('inputEfectivo') || {}).value || '',
             fecha: f ? f.value : '', auto: !!(f && f.value === window._fechaVentaAuto),
             carrito: JSON.parse(JSON.stringify(carrito || []))
@@ -42557,7 +42567,7 @@ setTimeout(function() {
         origen = s.id; origenTs = s.ts;
         abrirNuevaVenta();
         carrito = s.carrito || [];
-        var c = document.getElementById('inputCliente'); if (c) c.value = s.cliente || 'Publico General';
+        var c = document.getElementById('inputCliente'); if (c) c.value = s.cliente || 'PUBLICO GENERAL';
         var e = document.getElementById('inputEfectivo'); if (e) e.value = s.efectivo || '';
         var f = document.getElementById('inputFechaVenta'); if (f && !s.auto && s.fecha) f.value = s.fecha;
         try { validarClienteVentaInput(false); } catch (x) {}
@@ -43210,7 +43220,7 @@ window.spToggleColumnas = function () {
         try {
             var cli = (document.getElementById('inputCliente') || {}).value || '';
             var ef = (document.getElementById('inputEfectivo') || {}).value || '';
-            var vacio = (!carrito || !carrito.length) && (!ef) && (!cli || cli === 'Publico General');
+            var vacio = (!carrito || !carrito.length) && (!ef) && (!cli || cli.toUpperCase().trim() === 'PUBLICO GENERAL');
             if (vacio) { if (ultimo) { localStorage.removeItem(K); ultimo = ''; } return; }
             var j = JSON.stringify({ t: Date.now(), carrito: carrito, cliente: cli, efectivo: ef, fecha: (document.getElementById('inputFechaVenta') || {}).value || '' });
             if (j !== ultimo) { localStorage.setItem(K, j); ultimo = j; }
