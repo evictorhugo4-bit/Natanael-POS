@@ -6996,7 +6996,7 @@ _sheetProductos.forEach(p => {
                     <div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800 flex items-center gap-2" style="flex-wrap:wrap;">
                         ${thumb}
                         <span class="text-xs font-black text-slate-300 uppercase truncate">
-                            <span class="text-emerald-500 mr-1">${item.esPeso ? (item.cantidadDisplay || item.cantidad + 'gr') : item.cantidad + 'x'}</span>${Utils.escHtml(item.nombre)}
+                            <span class="text-emerald-500 mr-1">${item.esPeso ? (item.cantidadDisplay || item.cantidad + 'gr') : item.cantidad + 'x'}</span>${Utils.escHtml(item.nombre)}${window._fichaBtn?window._fichaBtn(item.nombre):''}
                         </span>
 
                         <span class="font-mono font-black text-white shrink-0">$${Utils.fmt(precioItem(item))}</span>
@@ -7086,7 +7086,7 @@ _sheetProductos.forEach(p => {
                 const cantLabel = item.esPeso ? (item.cantidadDisplay || item.cantidad + 'gr') : (item.cantidad + 'x');
                 html += `
                     <div class="p-3 bg-slate-950 rounded-xl border border-slate-800 flex justify-between items-center text-[10px]">
-                        <span class="font-bold text-slate-400 uppercase">${cantLabel} ${Utils.escHtml(item.nombre)}</span>
+                        <span class="font-bold text-slate-400 uppercase">${cantLabel} ${Utils.escHtml(item.nombre)}</span>${window._fichaBtn?window._fichaBtn(item.nombre):''}
                         <span class="${deuda === 0 ? 'text-emerald-400' : 'text-red-500'} font-black">
                             ${deuda === 0 ? 'PAGADO' : 'DEBE: $' + Utils.fmt(deuda)}
                         </span>
@@ -7614,7 +7614,7 @@ _sheetEgresosNegocio.forEach(e => {
                         rows += '<div style="display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:12px;background:' + (ii%2===0?'rgba(15,23,42,0.6)':'rgba(30,41,59,0.3)') + ';margin-bottom:3px;">';
                         rows += fotoHtml;
                         rows += '<div style="flex:1;min-width:0;">';
-                        rows += '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">' + cantBadge + '<span style="font-size:11px;color:#e2e8f0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + Utils.escHtml(i.nombre||'') + '</span></div>';
+                        rows += '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">' + cantBadge + '<span style="font-size:11px;color:#e2e8f0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + Utils.escHtml(i.nombre||'') + '</span>' + (window._fichaBtn?window._fichaBtn(i.nombre):'') + '</div>';
                         if (precioCosto) rows += precioCosto;
                         rows += '</div>';
                         if (!esClienteEspecialHist) rows += '<span style="font-size:11px;font-weight:900;color:#facc15;font-family:monospace;background:#facc1518;border:1px solid #facc1540;padding:4px 8px;border-radius:8px;flex-shrink:0;">Gan:$' + Utils.fmt(gananciaItem) + '</span>';
@@ -10471,7 +10471,7 @@ if (indicator) indicator.classList.remove('hidden');
             const _fila = (p, suf) => `
                 <div class="flex items-center justify-between text-xs bg-slate-800/50 rounded-lg px-3 py-2" style="gap:8px;">
                     ${_fotoTop(p.nombre)}
-                    <span class="font-bold text-slate-200 truncate" style="flex:1;min-width:0;">${p.nombre}</span>
+                    <span class="font-bold text-slate-200 truncate" style="flex:1;min-width:0;">${p.nombre}</span>${window._fichaBtn?window._fichaBtn(p.nombre):''}
                     <span class="font-black text-emerald-400 font-mono" style="text-align:right;line-height:1.25;">${Utils.fmt(p.cantidad)}${suf} · $${Utils.fmt(p.importe||0)}<span style="display:block;font-size:9px;color:#facc15;font-weight:800;">ganancia $${Utils.fmt(p.ganancia)}</span></span>
                 </div>`;
 
@@ -10502,7 +10502,7 @@ if (indicator) indicator.classList.remove('hidden');
                 <div class="flex items-center justify-between text-xs bg-slate-800/50 rounded-lg px-3 py-2">
                     <span class="font-black text-slate-500 w-6">${i+1}.</span>
                     <span style="margin-right:8px;">${_fotoTopLista(p.nombre)}</span>
-                    <span class="font-bold text-slate-200 flex-1 truncate">${p.nombre}</span>
+                    <span class="font-bold text-slate-200 flex-1 truncate">${p.nombre}</span>${window._fichaBtn?window._fichaBtn(p.nombre):''}
                     <span class="font-black text-emerald-400 font-mono" style="text-align:right;line-height:1.25;">${Utils.fmt(p.cantidad)}${suf} · $${Utils.fmt(p.importe||0)}<span style="display:block;font-size:9px;color:#facc15;font-weight:800;">ganancia $${Utils.fmt(p.ganancia)}</span></span>
                 </div>`).join('') : '<p class="text-[11px] text-slate-500 font-bold text-center py-4">Sin ventas en los últimos 7 días</p>';
             modal.style.display = 'flex';
@@ -12179,7 +12179,7 @@ if (indicator) indicator.classList.remove('hidden');
                             <div style="display:flex;align-items:center;gap:8px;">
                                 ${_fotoHtml}
                                 <div style="display:flex;flex-direction:column;gap:2px;min-width:0;overflow:hidden;">
-                                    <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;">${Utils.escHtml(p.nombre)}</span>
+                                    <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;">${Utils.escHtml(p.nombre)}</span>${window._fichaBtn?window._fichaBtn(p.nombre):''}
                                     <span style="font-size:8px;color:#38bdf8;font-weight:900;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${Utils.escHtml(p.proveedor || '-')}</span>
                                 </div>
                             </div>
@@ -18613,7 +18613,7 @@ if (indicator) indicator.classList.remove('hidden');
                     ? '<img src="' + driveUrl(i.imagen) + '" style="width:34px;height:34px;border-radius:8px;object-fit:cover;flex-shrink:0;" onerror="this.style.display=&quot;none&quot;">'
                     : '<span style="width:34px;height:34px;border-radius:8px;background:var(--s-800,#1e293b);border:1px solid var(--s-700,#334155);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#64748b;flex-shrink:0;">' + Utils.escHtml(String(i.nombre||'?').charAt(0)) + '</span>';
                 return '<tr style="border-bottom:1px solid var(--s-800,#1e293b);">'
-                    + '<td style="padding:10px;font-size:11px;font-weight:900;color:#f1f5f9;text-transform:uppercase;"><div style="display:flex;align-items:center;gap:10px;">' + imgHtml + '<span>' + Utils.escHtml(i.nombre) + '</span></div></td>'
+                    + '<td style="padding:10px;font-size:11px;font-weight:900;color:#f1f5f9;text-transform:uppercase;"><div style="display:flex;align-items:center;gap:10px;">' + imgHtml + '<span>' + Utils.escHtml(i.nombre) + '</span>' + (window._fichaBtn?window._fichaBtn(i.nombre):'') + '</div></td>'
                     + '<td style="padding:10px;text-align:right;font-size:12px;font-weight:900;color:#60a5fa;font-family:monospace;">' + Utils.fmt(i.cantidad) + '</td>'
                     + '<td style="padding:10px;text-align:right;font-size:12px;font-weight:900;color:#94a3b8;font-family:monospace;">$' + Utils.fmt(i.costo) + '</td>'
                     + '<td style="padding:10px;text-align:right;font-size:13px;font-weight:900;color:var(--acc-400,#34d399);font-family:monospace;">$' + Utils.fmt(sub) + '</td>'
@@ -19078,7 +19078,7 @@ if (indicator) indicator.classList.remove('hidden');
                             </tr></thead>
                             <tbody>
                                 ${productos.map(p => `<tr style="border-bottom:1px solid var(--s-900,#0f172a);">
-                                    <td class="py-2 pr-3 font-bold text-white">${Utils.escHtml(p.nombre)}</td>
+                                    <td class="py-2 pr-3 font-bold text-white">${Utils.escHtml(p.nombre)}${window._fichaBtn?window._fichaBtn(p.nombre):''}</td>
                                     <td class="py-2 pr-3 text-right font-black text-emerald-400">${Utils.fmt(p.stock)}</td>
                                     <td class="py-2 pr-3 text-right text-slate-400 font-mono">${fmt$(p.costo)}</td>
                                     <td class="py-2 text-right font-black text-blue-400 font-mono">${fmt$(p.subtotal)}</td>
@@ -22276,7 +22276,7 @@ function _cardProductoInv(p, index) {
 
         <div class="p-3 flex flex-col gap-2 flex-1">
             <div>
-                <p class="text-[10px] font-black text-white uppercase leading-tight line-clamp-2">${Utils.escHtml(p.nombre)}</p>
+                <p class="text-[10px] font-black text-white uppercase leading-tight line-clamp-2">${Utils.escHtml(p.nombre)}</p>${window._fichaBtn?window._fichaBtn(p.nombre):''}
                 <p class="text-[9px] text-slate-500 mt-0.5 uppercase">${Utils.escHtml(p.depto || p.categoria || '')}</p>
             </div>
 
@@ -27233,7 +27233,7 @@ const editando = String(itemEnEdicion) === String(item.itemId);
 <div style="display:flex;align-items:center;gap:8px;">
     ${thumb}
     <span style="flex:1;font-size:12px;font-weight:900;color:#e2e8f0;text-transform:uppercase;line-height:1.3;word-break:break-word;">
-        ${Utils.escHtml(item.nombre)}
+        ${Utils.escHtml(item.nombre)}${window._fichaBtn?window._fichaBtn(item.nombre):''}
     </span>
     <div style="display:flex;flex-direction:column;gap:2px;flex-shrink:0;">
         <button onclick="moverItemCompra('${item.itemId}', -1)" title="Subir" ${carritoCompra[0] === item ? 'disabled' : ''}
@@ -28852,7 +28852,7 @@ container.innerHTML = grupos.map(({c, realIdx, extraItems}) => {
             <div style="flex:1;min-width:0;">
                 <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
                     ${cantBadge}
-                    <span style="font-size:11px;color:#e2e8f0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${Utils.escHtml(i.nombre)}</span>
+                    <span style="font-size:11px;color:#e2e8f0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${Utils.escHtml(i.nombre)}</span>${window._fichaBtn?window._fichaBtn(i.nombre):''}
                 </div>
                 ${i.costo>0?`<span style="font-size:9px;color:#475569;font-family:monospace;">$${Utils.fmt(i.costo)} c/u</span>`:''}
             </div>
@@ -36526,7 +36526,7 @@ function verDetalleProveedor(tipo, id){
             itemsEl.innerHTML = (v.items||[]).length
                 ? (v.items||[]).map(i => `
                     <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 8px;background:var(--s-900,#0f172a);border:1px solid var(--s-800,#1e293b);border-radius:8px;">
-                        <span style="font-size:11px;color:#e2e8f0;font-weight:700;">${Utils.escHtml(i.nombre||'')}</span>
+                        <span style="font-size:11px;color:#e2e8f0;font-weight:700;">${Utils.escHtml(i.nombre||'')}</span>${window._fichaBtn?window._fichaBtn(i.nombre):''}
                         <span style="font-size:11px;color:#94a3b8;font-weight:900;">x${i.cantidad||1}</span>
                         ${(i.precio||i.precioVenta)>0?`<span style="font-size:10px;color:#64748b;font-family:monospace;">$${Utils.fmt((i.precio||i.precioVenta||0)*(i.cantidad||1))}</span>`:''}
                     </div>`).join('')
@@ -36547,7 +36547,7 @@ function verDetalleProveedor(tipo, id){
             itemsEl.innerHTML = todosItems.length
                 ? todosItems.map(i => `
                     <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 8px;background:var(--s-900,#0f172a);border:1px solid var(--s-800,#1e293b);border-radius:8px;">
-                        <span style="font-size:11px;color:#e2e8f0;font-weight:700;">${Utils.escHtml(i.nombre||'')}</span>
+                        <span style="font-size:11px;color:#e2e8f0;font-weight:700;">${Utils.escHtml(i.nombre||'')}</span>${window._fichaBtn?window._fichaBtn(i.nombre):''}
                         <span style="font-size:11px;color:#94a3b8;font-weight:900;">x${i.cantidad||1}</span>
                         ${i.costo>0?`<span style="font-size:10px;color:#64748b;font-family:monospace;">$${Utils.fmt((i.costo||0)*(i.cantidad||1))}</span>`:''}
                     </div>`).join('')
@@ -43954,6 +43954,145 @@ window.spToggleColumnas = function () {
             });
         };
     };
+})();
+</script>
+<script id="ficha30Script">
+(function(){
+  if (window.abrirFichaProducto30) return;
+  var st = document.createElement('style');
+  st.textContent = '.ficha-ico{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:5px;border-radius:6px;background:rgba(56,189,248,.15);border:1px solid rgba(56,189,248,.45);color:#38bdf8;font-size:11px;font-weight:900;cursor:pointer;flex-shrink:0;vertical-align:middle;line-height:1;user-select:none;-webkit-tap-highlight-color:transparent}.ficha-ico:active{transform:scale(.9)}';
+  document.head.appendChild(st);
+
+  function esc(s){ return (window.Utils && Utils.escHtml) ? Utils.escHtml(String(s==null?'':s)) : String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  function fmt(n){ return (window.Utils && Utils.fmt) ? Utils.fmt(n) : String(Math.round(n||0)); }
+  function up(s){ return String(s||'').trim().toUpperCase(); }
+
+  window._fichaBtn = function(nombre){
+    if (!nombre) return '';
+    return '<span class="ficha-ico" data-ficha="' + esc(encodeURIComponent(String(nombre))) + '" title="Ver últimos 30 días" role="button">📊</span>';
+  };
+
+  document.addEventListener('click', function(e){
+    var t = e.target && e.target.closest ? e.target.closest('[data-ficha]') : null;
+    if (!t) return;
+    e.preventDefault(); e.stopPropagation();
+    var n; try { n = decodeURIComponent(t.getAttribute('data-ficha')); } catch(_) { n = t.getAttribute('data-ficha'); }
+    window.abrirFichaProducto30(n);
+  }, true);
+
+  function numDia(n){ return Math.floor(n/1000000); } // YYYYMMDD
+
+  window.calcularFicha30 = function(nombre){
+    var U = up(nombre);
+    var hoy = new Date();
+    var ini = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()-29);
+    var pad = function(x){ return String(x).padStart(2,'0'); };
+    var nIni = parseInt(ini.getFullYear()+pad(ini.getMonth()+1)+pad(ini.getDate())+'000000');
+    var hist = (typeof historial!=='undefined' && Array.isArray(historial)) ? historial : [];
+    var sv = (typeof _sheetVentas!=='undefined' && Array.isArray(_sheetVentas)) ? _sheetVentas : [];
+    var ventas = hist.concat(sv.filter(function(v){ return !hist.some(function(h){return h.id===v.id;}); }));
+    var dias = {}; for (var k=0;k<30;k++){ var d=new Date(ini.getFullYear(),ini.getMonth(),ini.getDate()+k); dias[d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())] = 0; }
+    var r = { nombre:nombre, v:{cant:0,importe:0,ganancia:0,n:0,esPeso:false,ult:null,ultNum:0,clientes:{}}, c:{cant:0,n:0,min:null,max:null,ult:null,ultNum:0,provs:{},ultCosto:0}, dias:dias };
+    ventas.forEach(function(v){
+      var fn = parseFechaNum(v.fechaISO||v.fecha||''); if (!fn || fn < nIni) return;
+      var hit = false;
+      (v.items||[]).forEach(function(it){
+        if (up(it.nombre) !== U) return; hit = true;
+        var peso = !!it.esPeso || (typeof esTipoVenta==='function' && esTipoVenta(it.tipoVenta));
+        var cant = Number(it.cantidad||1);
+        var costo = Number(it.costo||0)*cant;
+        var dr = Number(it.dineroRecuperado||0) || costo;
+        var tot = peso ? (Number(it.precioFinal||0)||Number(it.subtotal||0)||Number(it.pagoTotal||0)||Number(it.precio||0))
+                       : (Number(it.subtotal||it.pagoTotal||0) || (Number(it.precio||0)*cant));
+        var gan = (it.ganancia!==undefined && it.ganancia!==null && it.ganancia!=='') ? (Number(it.ganancia)||0) : Math.max(0, tot-dr);
+        r.v.cant += cant; r.v.importe += tot; r.v.ganancia += gan; if (peso) r.v.esPeso = true;
+        var dk = String(numDia(fn)); if (dk in dias) dias[dk] += cant;
+      });
+      if (hit) {
+        r.v.n++;
+        if (fn > r.v.ultNum) { r.v.ultNum = fn; r.v.ult = v.fecha||''; }
+        var c = up(v.cliente)||'—'; r.v.clientes[c] = (r.v.clientes[c]||0)+1;
+      }
+    });
+    var comp = (typeof _sheetCompras!=='undefined' && Array.isArray(_sheetCompras)) ? _sheetCompras : [];
+    comp.forEach(function(c){
+      var fn = parseFechaNum(c.fechaISO||c.fecha||''); if (!fn || fn < nIni) return;
+      (c.items||[]).forEach(function(it){
+        if (up(it.nombre) !== U) return;
+        var cant = Number(it.cantidad||0), cu = Number(it.costo||0);
+        r.c.cant += cant; r.c.n++;
+        if (cu>0){ r.c.min = r.c.min===null?cu:Math.min(r.c.min,cu); r.c.max = r.c.max===null?cu:Math.max(r.c.max,cu); }
+        if (fn > r.c.ultNum){ r.c.ultNum = fn; r.c.ult = c.fecha||''; r.c.ultCosto = cu; }
+        var p = String(c.proveedor||'').trim(); if (p) r.c.provs[p] = (r.c.provs[p]||0)+cant;
+      });
+    });
+    var prods = (typeof _sheetProductos!=='undefined' && Array.isArray(_sheetProductos)) ? _sheetProductos : [];
+    r.prod = prods.find(function(p){ return up(p.nombre)===U; }) || null;
+    return r;
+  };
+
+  function chip(lbl, val, col){
+    return '<div style="background:var(--s-800,#1e293b);border:1px solid var(--s-700,#334155);border-radius:10px;padding:7px 9px;min-width:0;"><div style="font-size:9px;font-weight:800;color:#94a3b8;text-transform:uppercase;">'+lbl+'</div><div style="font-size:14px;font-weight:900;font-family:monospace;color:'+(col||'#f8fafc')+';word-break:break-word;">'+val+'</div></div>';
+  }
+  function top(obj,n){ return Object.keys(obj).sort(function(a,b){return obj[b]-obj[a];}).slice(0,n); }
+
+  window.abrirFichaProducto30 = function(nombre){
+    var r = window.calcularFicha30(nombre);
+    var suf = r.v.esPeso ? 'g' : 'u';
+    var dk = Object.keys(r.dias), mx = Math.max.apply(null, dk.map(function(k){return r.dias[k];}).concat([1]));
+    var prom = r.v.cant/30;
+    var bars = dk.map(function(k,i){
+      var h = Math.round(r.dias[k]/mx*44);
+      return '<div title="'+k.slice(6)+'/'+k.slice(4,6)+': '+fmt(r.dias[k])+suf+'" style="flex:1;display:flex;align-items:flex-end;height:46px;"><div style="width:100%;height:'+Math.max(h,r.dias[k]>0?3:1)+'px;background:'+(r.dias[k]>0?'#38bdf8':'#334155')+';border-radius:2px;"></div></div>';
+    }).join('');
+    var mejor = dk.reduce(function(a,k){ return r.dias[k] > (a?r.dias[a]:0) ? k : a; }, null);
+    var p = r.prod, h = '';
+    h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">';
+    h += chip('Vendido (30 d)', fmt(r.v.cant)+suf, '#10b981');
+    h += chip('Nº de ventas', fmt(r.v.n));
+    h += chip('Importe', '$'+fmt(r.v.importe), '#f8fafc');
+    h += chip('Ganancia', '$'+fmt(r.v.ganancia), '#facc15');
+    h += chip('Promedio diario', (Math.round(prom*10)/10)+suf);
+    h += chip('Mejor día', mejor ? mejor.slice(6)+'/'+mejor.slice(4,6)+' ('+fmt(r.dias[mejor])+suf+')' : '—');
+    h += '</div>';
+    h += '<div style="margin-top:8px;font-size:9px;font-weight:800;color:#94a3b8;text-transform:uppercase;">Ventas por día</div><div style="display:flex;gap:1px;margin-top:3px;">'+bars+'</div>';
+    h += '<div style="font-size:10px;color:#94a3b8;margin-top:6px;">Última venta: <b style="color:#e2e8f0;">'+esc(r.v.ult||'sin ventas')+'</b></div>';
+    var cl = top(r.v.clientes,3);
+    if (cl.length) h += '<div style="font-size:10px;color:#94a3b8;margin-top:3px;">Clientes: '+cl.map(function(c){return '<b style="color:#e2e8f0;">'+esc(c)+'</b> ('+r.v.clientes[c]+')';}).join(' · ')+'</div>';
+    h += '<div style="margin-top:12px;font-size:10px;font-weight:900;color:#a78bfa;text-transform:uppercase;">Compras (30 d)</div>';
+    if (r.c.n) {
+      h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;">';
+      h += chip('Comprado', fmt(r.c.cant), '#a78bfa');
+      h += chip('Nº compras', fmt(r.c.n));
+      h += chip('Costo mín / máx', '$'+fmt(r.c.min||0)+' / $'+fmt(r.c.max||0));
+      h += chip('Último costo', '$'+fmt(r.c.ultCosto||0));
+      h += '</div>';
+      var pv = top(r.c.provs,3);
+      h += '<div style="font-size:10px;color:#94a3b8;margin-top:5px;">Última compra: <b style="color:#e2e8f0;">'+esc(r.c.ult||'')+'</b>'+(pv.length?' · Proveedor: <b style="color:#e2e8f0;">'+pv.map(esc).join(', ')+'</b>':'')+'</div>';
+    } else h += '<div style="font-size:11px;color:#64748b;margin-top:3px;">Sin compras en los últimos 30 días</div>';
+    if (p) {
+      var stock = Number(p.stock||0), min = Number(p.minimo!=null?p.minimo:(p.stockMin||0));
+      var cob = prom>0 ? Math.floor(stock/prom) : null;
+      var venc = ''; try { venc = (typeof fechaSheetToInputValue==='function') ? fechaSheetToInputValue(p.vencimiento,false) : (p.vencimiento||''); } catch(_){}
+      h += '<div style="margin-top:12px;font-size:10px;font-weight:900;color:#38bdf8;text-transform:uppercase;">Stock actual</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;">';
+      h += chip('Stock', fmt(stock), stock<=min&&min>0?'#ef4444':'#f8fafc');
+      h += chip('Mínimo', fmt(min));
+      h += chip('Cobertura', cob===null?'—':(cob>999?'+999':cob)+' días');
+      h += chip('Vencimiento', venc ? esc(venc.split('-').reverse().join('/')) : '—');
+      h += '</div>';
+    }
+    var m = document.getElementById('modalFicha30');
+    if (!m) {
+      m = document.createElement('div'); m.id = 'modalFicha30';
+      m.style.cssText = 'display:none;position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.75);align-items:center;justify-content:center;padding:14px;';
+      m.addEventListener('click', function(e){ if (e.target===m) m.style.display='none'; });
+      m.innerHTML = '<div style="background:var(--s-900,#0f172a);border:1px solid var(--s-700,#334155);border-radius:16px;width:100%;max-width:420px;max-height:88vh;overflow-y:auto;padding:14px;"><div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;"><div style="flex:1;min-width:0;"><div style="font-size:9px;font-weight:800;color:#38bdf8;text-transform:uppercase;">Últimos 30 días</div><div id="ficha30Titulo" style="font-size:14px;font-weight:900;color:#f8fafc;word-break:break-word;"></div></div><button type="button" onclick="document.getElementById(\'modalFicha30\').style.display=\'none\'" style="width:30px;height:30px;border-radius:8px;background:#1e293b;color:#e2e8f0;border:1px solid #334155;font-weight:900;">✕</button></div><div id="ficha30Body"></div></div>';
+      document.body.appendChild(m);
+    }
+    document.getElementById('ficha30Titulo').textContent = nombre;
+    document.getElementById('ficha30Body').innerHTML = h;
+    m.style.display = 'flex';
+  };
 })();
 </script>
 </body>
