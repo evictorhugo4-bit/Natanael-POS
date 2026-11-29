@@ -44175,14 +44175,73 @@ window.spToggleColumnas = function () {
     return movs;
   }
 
-  window._ccMovimientos = movimientos;
+
+  // Solo lo que se debe (sin historial): cada producto con su saldo pendiente + préstamos con saldo
+  function movimientosDeuda(c){
+    var idCl = String(c.idSheet||c.id||'').trim(), nom = String(c.nombre||'').trim().toUpperCase();
+    var pagos = (typeof _pagoVentasSheet!=='undefined' && _pagoVentasSheet) || [];
+    var ventas = todasLasVentas().filter(function(v){ var x=String(v.idCliente||'').trim(); return x ? x===idCl : String(v.cliente||'').trim().toUpperCase()===nom; });
+    var movs = [], seq = 0;
+    ventas.forEach(function(v){
+      var credito = parseFloat(v.deuda||0); if (credito<=0) return;
+      var idV = String(v.id||'').trim();
+      var idVS = v.idSheet ? String(v.idSheet).trim() : (idV.indexOf('sheet_V_')===0 ? idV.replace('sheet_V_','') : idV);
+      var delaVenta = function(p){ var x=String(p.idVenta||p.IDVENTAS||'').trim(); return x===idV || x===idVS; };
+      var susPagos = pagos.filter(delaVenta);
+      var pagado = susPagos.reduce(function(s,p){return s+(parseFloat(p.monto||p.MONTO)||0);},0);
+      var restante = credito - pagado; if (restante <= 0) return;
+      var items = (v.items||[]).filter(function(i){return i.nombre;});
+      if (!items.length) items = [{nombre:v.producto||'Sin detalle',cantidad:1,precio:v.total}];
+      var subs = items.map(function(i){ return (parseFloat(i.precio)||0)*(parseFloat(i.cantidad)||1); });
+      var sumSub = subs.reduce(function(a,b){return a+b;},0);
+      var saldos = items.map(function(it,k){
+        var nomUp = ((it.cantidad>1?it.cantidad+'x ':'')+it.nombre).trim().toUpperCase();
+        var cr = parseFloat(it.pagoCredito||it.deuda||0)||0;
+        var ya = susPagos.filter(function(p){ return String(p.producto||p.PRODUCTO||'').trim().toUpperCase()===nomUp; }).reduce(function(a,p){return a+(parseFloat(p.monto||p.MONTO)||0);},0);
+        return Math.max(0, (cr>0?cr:subs[k]) - ya);
+      });
+      var sumSal = saldos.reduce(function(a,b){return a+b;},0);
+      if (Math.abs(sumSal - restante) > 1) saldos = items.map(function(_,k){ return sumSub>0 ? restante*subs[k]/sumSub : restante/items.length; });
+      var f = v.fechaISO||v.fecha||'', n = fnum(f);
+      items.forEach(function(it,k){
+        if (saldos[k] <= 0.5) return;
+        movs.push({tipo:'D',fecha:fch(f),num:n,seq:seq++,cant:it.cantidad||1,peso:!!it.esPeso,nombre:String(it.nombre),foto:'',item:it,debe:saldos[k],haber:0});
+      });
+    });
+    var ing = (typeof _sheetIngresosNegocio!=='undefined' && _sheetIngresosNegocio) || [];
+    var vistos = {};
+    ing.forEach(function(e){
+      var eId=String(e.idCliente||'').trim(), eN=String(e.cliente||'').trim().toUpperCase();
+      if (!((eId&&eId===idCl)||(eN&&eN===nom))) return;
+      var key = String(e.idSheet||(e.fechaISO+'|'+e.credito)); if (vistos[key]) return; vistos[key]=1;
+      var cr = parseFloat(e.credito)||0; if (cr<=0) return;
+      var idIng = String(e.idSheet||'').trim();
+      var pag = ((typeof _sheetPagoIngNeg!=='undefined' && _sheetPagoIngNeg)||[]).filter(function(p){ var x=String(p.IDINGRESOSNEGOCIO||p.idIngNeg||'').trim(); return !idIng||!x||x===idIng; }).reduce(function(s,p){return s+(parseFloat(p.MONTO||p.monto)||0);},0);
+      var sal = Math.max(0,cr-pag); if (sal<=0) return;
+      var f = e.fechaISO||e.fecha||'';
+      movs.push({tipo:'D',fecha:fch(f),num:fnum(f),seq:seq++,cant:'',nombre:'Préstamo · '+String(e.detalle||e.concepto||e.descripcion||e.producto||'saldo pendiente'),foto:'',debe:sal,haber:0});
+    });
+    movs.sort(function(a,b){ return (a.num-b.num) || (a.seq-b.seq); });
+    var saldo = 0; movs.forEach(function(m){ saldo += m.debe; m.saldo = saldo; });
+    // último pago del cliente (solo para informar arriba)
+    var ult = null;
+    pagos.forEach(function(p){
+      var x=String(p.idCliente||'').trim(); if (!(x ? x===idCl : String(p.cliente||'').trim().toUpperCase()===nom)) return;
+      var pf = p.fecha||p.fechaOrig||p.FECHA||'', n = fnum(pf), mo = parseFloat(p.monto||p.MONTO)||0;
+      if (!ult || n > ult.num) ult = {num:n,fecha:fch(pf),monto:mo};
+      else if (n === ult.num) ult.monto += mo;
+    });
+    movs.anterior = null; movs.ultimoPago = ult;
+    return movs;
+  }
+  window._ccMovimientos = movimientosDeuda;
 
   window.descargarPDFCuentaCorriente = async function(){
     var c = clientesDB.find(function(x){return x.id===clienteDetalleId;});
     if (!c) return;
     try {
       if (typeof mostrarToast==='function') mostrarToast('Generando estado de cuenta…','info');
-      var movs = movimientos(c);
+      var movs = movimientosDeuda(c);
       var fotoDe = function(m){
         if (m.tipo==='H') return '';
         var f = '';
@@ -44213,6 +44272,11 @@ window.spToggleColumnas = function () {
           doc.setFontSize(7); doc.text('SALDO ADEUDADO', W-10, 20, {align:'right'});
           doc.setFont('helvetica','bold'); doc.setFontSize(17); doc.setTextColor(255,255,255); doc.text(money(saldoFinal), W-10, 29, {align:'right'});
           y = 42;
+          if (movs.ultimoPago) {
+            doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(71,85,105);
+            doc.text('Último pago: '+movs.ultimoPago.fecha+' · '+money(movs.ultimoPago.monto), 10, y+3);
+            y += 8;
+          }
         } else {
           doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(10);
           doc.text('Estado de cuenta · '+String(c.nombre||'').toUpperCase(), 10, 10);
@@ -44223,7 +44287,7 @@ window.spToggleColumnas = function () {
         doc.setTextColor(51,65,85); doc.setFont('helvetica','bold'); doc.setFontSize(7.5);
         doc.text('FECHA', X.fecha+1.5, y+4.8); doc.text('DETALLE', X.foto+1, y+4.8);
         doc.text('CANT.', X.cant, y+4.8, {align:'center'});
-        doc.text('DEBE', X.debe, y+4.8, {align:'right'}); doc.text('HABER', X.haber, y+4.8, {align:'right'}); doc.text('SALDO', X.saldo-1.5, y+4.8, {align:'right'});
+        doc.text('DEBE', X.debe, y+4.8, {align:'right'}); doc.text('SALDO', X.saldo-1.5, y+4.8, {align:'right'});
         y += 8;
       }
       cabecera(true);
