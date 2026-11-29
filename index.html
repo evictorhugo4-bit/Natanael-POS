@@ -8025,8 +8025,8 @@ _sheetEgresosNegocio.forEach(e => {
                 }
             }
         }
-        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbyb6waJzgVifdNpybZdqPrtfHojuz5HUj4H3VPE6CfEgjsgKWav_y98vJu5kIbmKXI/exec';
-        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbyb6waJzgVifdNpybZdqPrtfHojuz5HUj4H3VPE6CfEgjsgKWav_y98vJu5kIbmKXI/exec';
+        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbwSOUnz5ZMKcyNMR8j9HaKvWIvEWzT0Zyb_5MvJH-YcNy6jNqVYBeIt5rYuHMDu3RVE/exec';
+        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbwSOUnz5ZMKcyNMR8j9HaKvWIvEWzT0Zyb_5MvJH-YcNy6jNqVYBeIt5rYuHMDu3RVE/exec';
         // ↗↗ COLA DE ENV?OS PENDIENTES ↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗
         // Cuando no hay internet, los POSTs se guardan en NDB.
         // Al recuperar conexión se reenvían automáticamente.
@@ -8174,7 +8174,9 @@ _sheetEgresosNegocio.forEach(e => {
                         'actualizar_egreso',
                         'actualizar_ingneg',
                         'actualizar_egrneg',
-                        'actualizar_checklist_venta'
+                        'actualizar_checklist_venta',
+                        'nota_guardar',
+                        'nota_eliminar'
                     ]);
                     if (idEnvioUnico && !tiposSinBloqueoId.has(tipoDedup)) {
                         if (!_tomarIdEnvioSheet(idEnvioUnico)) {
@@ -44359,6 +44361,151 @@ window.spToggleColumnas = function () {
       try { descargarPDFCliente(); } catch(_){}
     }
   };
+})();
+</script>
+<script id="notasScript">
+(function(){
+  if (window.abrirNotas) return;
+  var LS = 'natanael_notas_v1';
+  var notas = [];   // {id, fecha, texto, hecha}
+  var cargando = false;
+
+  function cargarLocal(){ try { notas = JSON.parse(localStorage.getItem(LS)||'[]') || []; } catch(_){ notas = []; } }
+  function guardarLocal(){ try { localStorage.setItem(LS, JSON.stringify(notas)); } catch(_){} }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  function nuevoId(){ return 'N' + Date.now().toString(36) + Math.random().toString(36).slice(2,5); }
+  function ahora(){ var d=new Date(), p=function(x){return String(x).padStart(2,'0');}; return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()); }
+  // En la hoja el estado del casillero va al inicio de NOTA: "[ ] " pendiente, "[x] " completada
+  function aSheet(n){ return (n.hecha?'[x] ':'[ ] ') + n.texto; }
+  function deSheet(r){
+    var t = String(r.nota==null?'':r.nota), hecha = false;
+    var m = t.match(/^\[( |x|X)\]\s?/);
+    if (m) { hecha = m[1].toLowerCase()==='x'; t = t.slice(m[0].length); }
+    return { id:String(r.id||''), fecha:String(r.fecha||''), texto:t, hecha:hecha };
+  }
+  function post(body){
+    try { var r = fetchSheets({method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)}); return (r && r.then) ? r.catch(function(){return null;}) : Promise.resolve(r); }
+    catch(e){ return Promise.resolve(null); }
+  }
+  function subir(n){ return post({tipo:'nota_guardar', IDNOTAS:n.id, fecha:n.fecha, nota:aSheet(n)}); }
+  function estado(txt, col){ var e=document.getElementById('notasEstado'); if (e){ e.textContent=txt; e.style.color=col||'#94a3b8'; } }
+
+  function contador(){
+    var b = document.getElementById('notasBadgeCnt'); if (!b) return;
+    var n = notas.filter(function(x){return !x.hecha;}).length;
+    b.textContent = n; b.style.display = n ? 'flex' : 'none';
+  }
+
+  function render(){
+    var box = document.getElementById('notasLista'); if (!box) return;
+    var pend = notas.filter(function(n){return !n.hecha;}), hechas = notas.filter(function(n){return n.hecha;});
+    function fila(n){
+      return '<div class="nota-item" data-id="'+esc(n.id)+'" style="display:flex;align-items:flex-start;gap:10px;padding:10px 10px;border-radius:12px;background:'+(n.hecha?'transparent':'var(--s-800,#1e293b)')+';border:1px solid var(--s-700,#334155);margin-bottom:6px;">'
+        + '<input type="checkbox" '+(n.hecha?'checked':'')+' data-nota-chk="'+esc(n.id)+'" style="width:20px;height:20px;margin-top:2px;accent-color:#10b981;flex-shrink:0;cursor:pointer;">'
+        + '<div contenteditable="true" spellcheck="false" data-nota-txt="'+esc(n.id)+'" style="flex:1;min-width:0;outline:none;font-size:14px;line-height:1.35;word-break:break-word;white-space:pre-wrap;color:'+(n.hecha?'#64748b':'#f1f5f9')+';'+(n.hecha?'text-decoration:line-through;':'')+'">'+esc(n.texto)+'</div>'
+        + '<button type="button" data-nota-del="'+esc(n.id)+'" title="Borrar" style="width:26px;height:26px;border-radius:8px;background:transparent;border:1px solid #475569;color:#f87171;font-weight:900;flex-shrink:0;cursor:pointer;">✕</button>'
+        + '</div>';
+    }
+    var h = '';
+    if (!notas.length) h += '<div style="text-align:center;color:#64748b;font-size:13px;padding:26px 8px;">Sin notas. Escribí la primera arriba.</div>';
+    h += pend.map(fila).join('');
+    if (hechas.length) {
+      h += '<div style="display:flex;align-items:center;justify-content:space-between;margin:12px 2px 6px;"><span style="font-size:10px;font-weight:900;color:#94a3b8;text-transform:uppercase;">Completadas ('+hechas.length+')</span><button type="button" id="notasBorrarHechas" style="font-size:10px;font-weight:900;color:#f87171;background:transparent;border:1px solid #475569;border-radius:8px;padding:3px 8px;cursor:pointer;">Borrar completadas</button></div>';
+      h += hechas.map(fila).join('');
+    }
+    box.innerHTML = h;
+    contador();
+  }
+
+  function crearModal(){
+    if (document.getElementById('modalNotas')) return;
+    var m = document.createElement('div'); m.id = 'modalNotas';
+    m.style.cssText = 'display:none;position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.72);align-items:center;justify-content:center;padding:14px;';
+    m.innerHTML = '<div style="background:var(--s-900,#0f172a);border:1px solid var(--s-700,#334155);border-radius:18px;width:100%;max-width:460px;max-height:90vh;display:flex;flex-direction:column;padding:14px;">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;"><div style="flex:1;"><div style="font-size:16px;font-weight:900;color:#f8fafc;">Notas</div><div id="notasEstado" style="font-size:10px;color:#94a3b8;"></div></div>'
+      + '<button type="button" id="notasRefrescar" title="Actualizar" style="width:30px;height:30px;border-radius:8px;background:#1e293b;color:#e2e8f0;border:1px solid #334155;font-weight:900;cursor:pointer;">⟳</button>'
+      + '<button type="button" id="notasCerrar" style="width:30px;height:30px;border-radius:8px;background:#1e293b;color:#e2e8f0;border:1px solid #334155;font-weight:900;cursor:pointer;">✕</button></div>'
+      + '<div style="display:flex;gap:6px;margin-bottom:10px;"><textarea id="notasNueva" rows="1" placeholder="Escribí una nota…" style="flex:1;resize:none;background:#1e293b;border:1px solid #334155;border-radius:12px;color:#f1f5f9;padding:9px 11px;font-size:14px;outline:none;max-height:90px;"></textarea>'
+      + '<button type="button" id="notasAgregar" style="padding:0 14px;border-radius:12px;background:#10b981;color:#052e16;font-weight:900;border:none;cursor:pointer;">Agregar</button></div>'
+      + '<div id="notasLista" style="overflow-y:auto;flex:1;min-height:80px;"></div></div>';
+    document.body.appendChild(m);
+    m.addEventListener('click', function(e){ if (e.target===m) cerrar(); });
+    document.getElementById('notasCerrar').onclick = cerrar;
+    document.getElementById('notasRefrescar').onclick = function(){ sincronizar(true); };
+    document.getElementById('notasAgregar').onclick = agregar;
+    document.getElementById('notasNueva').addEventListener('keydown', function(e){ if (e.key==='Enter' && !e.shiftKey){ e.preventDefault(); agregar(); } });
+    var lista = document.getElementById('notasLista');
+    lista.addEventListener('change', function(e){
+      var id = e.target && e.target.getAttribute && e.target.getAttribute('data-nota-chk'); if (!id) return;
+      var n = notas.find(function(x){return x.id===id;}); if (!n) return;
+      n.hecha = !!e.target.checked; guardarLocal(); render(); estado('Guardando…'); subir(n).then(function(r){ estado(r && r.ok===false ? 'No se pudo guardar en el Sheet' : 'Guardado en el Sheet', r && r.ok===false ? '#f87171' : '#4ade80'); });
+    });
+    lista.addEventListener('focusout', function(e){
+      var id = e.target && e.target.getAttribute && e.target.getAttribute('data-nota-txt'); if (!id) return;
+      var n = notas.find(function(x){return x.id===id;}); if (!n) return;
+      var t = (e.target.innerText||'').replace(/\s+$/,'');
+      if (!t) { render(); return; }
+      if (t !== n.texto) { n.texto = t; guardarLocal(); estado('Guardando…'); subir(n).then(function(r){ estado(r && r.ok===false ? 'No se pudo guardar en el Sheet' : 'Guardado en el Sheet', r && r.ok===false ? '#f87171' : '#4ade80'); }); }
+    });
+    var armado = null;
+    lista.addEventListener('click', function(e){
+      var d = e.target.closest && e.target.closest('[data-nota-del]');
+      if (d) { borrar(d.getAttribute('data-nota-del')); return; }
+      if (e.target.id === 'notasBorrarHechas') {
+        if (!armado) { e.target.textContent = '¿Seguro? Tocá de nuevo'; armado = setTimeout(function(){ armado=null; var b=document.getElementById('notasBorrarHechas'); if (b) b.textContent='Borrar completadas'; }, 3000); return; }
+        clearTimeout(armado); armado = null;
+        notas.filter(function(n){return n.hecha;}).forEach(function(n){ borrar(n.id, true); }); render();
+      }
+    });
+  }
+
+  function agregar(){
+    var ta = document.getElementById('notasNueva'); var t = (ta.value||'').trim(); if (!t) return;
+    var n = {id:nuevoId(), fecha:ahora(), texto:t, hecha:false, _nuevaLocal:true};
+    notas.unshift(n); ta.value=''; guardarLocal(); render(); estado('Guardando…');
+    subir(n).then(function(r){ if (r && r.ok!==false) { n._nuevaLocal = false; guardarLocal(); } estado(r && r.ok===false ? 'No se pudo guardar en el Sheet' : 'Guardado en el Sheet', r && r.ok===false ? '#f87171' : '#4ade80'); });
+  }
+  function borrar(id, silencioso){
+    notas = notas.filter(function(n){return n.id!==id;}); guardarLocal(); if (!silencioso) render();
+    post({tipo:'nota_eliminar', IDNOTAS:id}).then(function(r){ if (!silencioso) estado(r && r.ok===false ? 'No se pudo borrar en el Sheet' : 'Borrada del Sheet', r && r.ok===false ? '#f87171' : '#4ade80'); });
+  }
+
+  function sincronizar(manual){
+    if (cargando) return; cargando = true; estado('Actualizando…');
+    var url = (typeof SHEETS_URL!=='undefined' ? SHEETS_URL : '') + '?modo=notas&_ts=' + Date.now();
+    fetch(url, {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(d){
+      cargando = false;
+      if (!d || !d.ok) { estado((d && d.error) || 'No se pudo leer la hoja NOTAS', '#f87171'); return; }
+      var remotas = (d.notas||[]).map(deSheet).filter(function(n){return n.id;});
+      // las que creé recién y aún no llegaron al Sheet se conservan
+      var ids = {}; remotas.forEach(function(n){ ids[n.id]=1; });
+      var pendientes = notas.filter(function(n){ return !ids[n.id] && n._nuevaLocal; });
+      remotas.sort(function(a,b){ return b.fecha.localeCompare(a.fecha); });
+      notas = pendientes.concat(remotas); guardarLocal(); render();
+      estado('Sincronizado con el Sheet', '#4ade80');
+    }).catch(function(){ cargando = false; estado('Sin conexión: mostrando lo guardado en este equipo', '#facc15'); });
+  }
+
+  function cerrar(){ var m = document.getElementById('modalNotas'); if (m) m.style.display='none'; }
+  window.abrirNotas = function(){
+    crearModal(); cargarLocal(); render();
+    document.getElementById('modalNotas').style.display = 'flex';
+    estado('');
+    sincronizar();
+  };
+
+  function insertarBoton(){
+    if (document.getElementById('btnNotas')) return;
+    var badge = document.getElementById('syncStatusBadge'); if (!badge) return;
+    var b = document.createElement('button');
+    b.id = 'btnNotas'; b.type = 'button'; b.title = 'Notas'; b.onclick = window.abrirNotas;
+    b.style.cssText = 'position:relative;display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:12px;background:#1e293b;border:1.5px solid #334155;color:#facc15;cursor:pointer;';
+    b.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z"/><path d="M15 3v6h6"/><path d="m9 14 2 2 4-4"/></svg><span id="notasBadgeCnt" style="display:none;position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;border-radius:9px;background:#ef4444;color:#fff;font-size:10px;font-weight:900;align-items:center;justify-content:center;padding:0 4px;"></span>';
+    badge.parentNode.insertBefore(b, badge);
+    cargarLocal(); contador();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', insertarBoton); else insertarBoton();
+  setTimeout(insertarBoton, 1500);
 })();
 </script>
 </body>
