@@ -44136,7 +44136,7 @@ window.spToggleColumnas = function () {
       susPagos.forEach(function(p){
         var pf = p.fecha||p.fechaOrig||p.FECHA||'';
         var pn = String(p.producto||p.PRODUCTO||'').trim();
-        movs.push({tipo:'H',fecha:fch(pf),num:fnum(pf),seq:seq++,nombre:pn?('Pago · '+sinCant(pn)):'Pago a cuenta',prodFoto:sinCant(pn),debe:0,haber:parseFloat(p.monto||p.MONTO)||0});
+        movs.push({tipo:'H',fecha:fch(pf),num:fnum(pf),seq:seq++,nombre:'PAGO',prodFoto:'',debe:0,haber:parseFloat(p.monto||p.MONTO)||0});
       });
     });
     // préstamos con saldo
@@ -44244,15 +44244,11 @@ window.spToggleColumnas = function () {
         y += RH;
       }
       // totales
-      if (y + 30 > H - 14) { doc.addPage(); cabecera(false); }
+      if (y + 22 > H - 14) { doc.addPage(); cabecera(false); }
       y += 4;
-      doc.setFillColor(241,245,249); doc.roundedRect(10,y,W-20,26,2,2,'F');
-      doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(71,85,105);
-      doc.text('Total adeudado (compras y préstamos)', 14, y+7); doc.text(money(totDebe), W-14, y+7, {align:'right'});
-      doc.text('Total pagado', 14, y+13); doc.text(money(totHaber), W-14, y+13, {align:'right'});
-      doc.setDrawColor(148,163,184); doc.line(14,y+15.5,W-14,y+15.5);
+      doc.setFillColor(241,245,249); doc.roundedRect(10,y,W-20,16,2,2,'F');
       doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(saldoFinal>0?185:4, saldoFinal>0?28:120, saldoFinal>0?28:87);
-      doc.text('SALDO ADEUDADO', 14, y+22); doc.text(money(saldoFinal), W-14, y+22, {align:'right'});
+      doc.text('TOTAL ADEUDADO', 14, y+10); doc.text(money(saldoFinal), W-14, y+10, {align:'right'});
       // pie y numeración
       var n = doc.getNumberOfPages();
       for (var p=1;p<=n;p++){ doc.setPage(p); doc.setFont('helvetica','normal'); doc.setFontSize(7); doc.setTextColor(148,163,184);
