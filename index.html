@@ -44152,12 +44152,14 @@ window.spToggleColumnas = function () {
       var f = e.fechaISO||e.fecha||'';
       movs.push({tipo:'D',fecha:fch(f),num:fnum(f),seq:seq++,cant:'',nombre:'Préstamo · '+String(e.detalle||e.concepto||e.descripcion||e.producto||'saldo pendiente'),foto:'',debe:sal,haber:0,esPrestamo:true});
     });
-    movs.sort(function(a,b){ return (a.num-b.num) || (a.tipo===b.tipo?0:(a.tipo==='D'?-1:1)) || (a.seq-b.seq); });
+    var dia = function(m){ return Math.floor(m.num/1000000); };
+    movs.sort(function(a,b){ return (dia(a)-dia(b)) || (a.tipo===b.tipo?0:(a.tipo==='D'?-1:1)) || (a.num-b.num) || (a.seq-b.seq); });
+    // todos los pagos de un mismo día se suman en un solo PAGO
     // un pago repartido entre varias compras (mismo instante) se muestra como UN solo PAGO
     var agr = [];
     movs.forEach(function(m){
       var u = agr[agr.length-1];
-      if (m.tipo==='H' && u && u.tipo==='H' && u.num===m.num && m.num) { u.haber += m.haber; } else agr.push(m);
+      if (m.tipo==='H' && u && u.tipo==='H' && dia(u)===dia(m) && m.num) { u.haber += m.haber; } else agr.push(m);
     });
     movs = agr;
     var saldo = 0;
@@ -44254,7 +44256,7 @@ window.spToggleColumnas = function () {
     if (!c) return;
     try {
       if (typeof mostrarToast==='function') mostrarToast('Generando estado de cuenta…','info');
-      var movs = movimientosDeuda(c);
+      var movs = movimientos(c);
       var fotoDe = function(m){
         if (m.tipo==='H') return '';
         var f = '';
@@ -44268,9 +44270,9 @@ window.spToggleColumnas = function () {
       var jsPDF = window.jspdf.jsPDF;
       var doc = new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
       var W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
-      var totDebe = movs.reduce(function(s,m){return s+m.debe;},0), totHaber = movs.reduce(function(s,m){return s+m.haber;},0), saldoFinal = totDebe;
+      var totDebe = movs.reduce(function(s,m){return s+m.debe;},0), totHaber = movs.reduce(function(s,m){return s+m.haber;},0), saldoFinal = movs.length ? movs[movs.length-1].saldo : 0;
       var hoy = new Date().toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit',year:'numeric'});
-      var X = {fecha:10, foto:31, det:42, cant:118, debe:154, haber:192, saldo:200};
+      var X = {fecha:10, foto:31, det:42, cant:111, debe:138, haber:162, saldo:200};
       var RH = 11, y = 0;
 
       function cabecera(primera){
@@ -44300,7 +44302,7 @@ window.spToggleColumnas = function () {
         doc.setTextColor(51,65,85); doc.setFont('helvetica','bold'); doc.setFontSize(7.5);
         doc.text('FECHA', X.fecha+1.5, y+4.8); doc.text('DETALLE', X.foto+1, y+4.8);
         doc.text('CANT.', X.cant, y+4.8, {align:'center'});
-        doc.text('DEBE', X.debe, y+4.8, {align:'right'}); doc.text('PAGÓ', X.haber, y+4.8, {align:'right'});
+        doc.text('DEBE', X.debe, y+4.8, {align:'right'}); doc.text('PAGÓ', X.haber, y+4.8, {align:'right'}); doc.text('SALDO', X.saldo-1.5, y+4.8, {align:'right'});
         y += 8;
       }
       cabecera(true);
@@ -44342,6 +44344,7 @@ window.spToggleColumnas = function () {
         doc.setFont('helvetica','bold');
         if (m.debe>0){ doc.setTextColor(185,28,28); doc.text(num(m.debe), X.debe, y+6.4, {align:'right'}); }
         if (m.haber>0){ doc.setTextColor(4,120,87); doc.text(num(m.haber), X.haber, y+6.4, {align:'right'}); }
+        doc.setTextColor(15,23,42); doc.text(num(m.saldo), X.saldo-1.5, y+6.4, {align:'right'});
         y += RH;
       }
       // totales
