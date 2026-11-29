@@ -5274,6 +5274,8 @@ CONFIRMAR PAGO
                 <label class="text-[10px] font-black text-emerald-500 uppercase tracking-widest">Costo sin flete (precio del proveedor)</label>
                 <input type="number" id="selCostoCompra" step="any" min="0" inputmode="decimal" placeholder="0.00" class="w-full bg-slate-950 text-lg p-3 rounded-xl font-black text-white outline-none border-2 border-slate-800 focus:border-emerald-500">
                 <div id="selCostoFleteInfo" style="font-size:10px;color:#f59e0b;font-weight:700;text-align:right;min-height:12px;"></div>
+                <label style="display:block;margin-top:6px;color:#fcd34d;font-size:11px;font-weight:700;text-transform:uppercase;">Costo con flete (el que se guarda en el Sheet) · estimado: el flete se reparte entre todas las unidades de la compra</label>
+                <input type="number" id="selCostoConFlete" readonly tabindex="-1" placeholder="0.00" class="w-full bg-slate-950 text-lg p-3 rounded-xl font-black outline-none border-2 border-slate-800" style="color:#fcd34d;">
             </div>
             <div id="selTotalPanel" class="text-left" style="display:none;background:#0b1530;border:1px solid #1e3a8a;border-radius:12px;padding:12px;">
                 <div style="color:#60a5fa;font-size:11px;font-weight:900;text-transform:uppercase;margin-bottom:8px;">💡 Calcular por total cobrado</div>
@@ -28616,12 +28618,13 @@ const _creditoSnapshot = Math.max(0, _subtotalSnapshot - _efectivoProductosSnaps
 const productosPayload = _carritoSnapshot.map(c => {
     const prod = _sheetProductos.find(p => p.id === c.id) || {};
     const esFlete = esItemFleteCompra(c);
-    const costoOriginal = c.costoModificado ? c.costo : (_costoBaseProveedor(prod) || c.costo || 0);
+    // costo sin flete = el que quedó en el carrito (no se vuelve a deducir del inventario, que ya trae flete de compras anteriores)
+    const costoOriginal = (parseFloat(c.costo) > 0) ? c.costo : (_costoBaseProveedor(prod) || 0);
     const cantLinea     = c.cantidad || 0;
     const fleteLinea    = esFlete ? 0 : (c._fletePorItem || 0);
     const fleteUnitario = cantLinea > 0 ? fleteLinea / cantLinea : 0;
     // precio de costo YA con el flete incluido, repartido por unidad
-    const costoFinal    = esFlete ? costoOriginal : (parseFloat(costoOriginal || 0) + fleteUnitario);
+    const costoFinal    = esFlete ? costoOriginal : (Math.round((parseFloat(costoOriginal || 0) + fleteUnitario) * 100) / 100);
     const subItemSinFlete = Math.round(cantLinea * (parseFloat(costoOriginal)||0) * 100) / 100;
     const pagoTotal      = esFlete ? subItemSinFlete : Math.round((subItemSinFlete + fleteLinea) * 100) / 100;
     // El costo original sigue el reparto sugerido de siempre (proporcional al efectivo tipeado
@@ -43689,7 +43692,8 @@ window.spToggleColumnas = function () {
     function infoFlete() {
         var el = $('selCostoFleteInfo'), inp = $('selCostoCompra'); if (!el || !inp) return;
         var base = parseFloat(inp.value), fu = fleteUnit();
-        el.textContent = (isFinite(base) && fu > 0) ? ('+ flete ≈ $' + Utils.fmt(r2(fu)) + ' por unidad → con flete ≈ $' + Utils.fmt(r2(base + fu))) : '';
+        el.textContent = (isFinite(base) && fu > 0) ? ('+ flete ≈ $' + Utils.fmt(r2(fu)) + ' por unidad') : '';
+        var cf = $('selCostoConFlete'); if (cf) cf.value = isFinite(base) ? r2(base + fu) : '';
     }
 
     // ---- Calcular por total cobrado (solo si la cantidad es mayor a 1) ----
