@@ -25949,29 +25949,10 @@ document.getElementById("modalNuevoProducto").classList.add("hidden");
 
         // Mapa supercategoria → bloque (según planilla)
         const _supercat_bloque_map = {
-            'ANTICONCEPTIVOS': 'BLOQUE 1',
-            'OFRENDA VICTOR': 'BLOQUE 1',
-            'EGRESOS GENERALES': 'BLOQUE 1',
-            'BICICLETA 6/6': 'BLOQUE 1',
-            'DESMALEZADORA DAEWOO VICTOR': 'BLOQUE 1',
-            'ASIGNACION UNIVERSAL': 'BLOQUE 2',
-            'ALIMENTAR': 'BLOQUE 2',
-            'PRESTAMO DIEGO': 'BLOQUE 2',
-            'ESCUELA NATANAEL': 'BLOQUE 3',
-            'IGLESIA NATANAEL': 'BLOQUE 3',
-            'DIEZMO MARIA JESUS': 'BLOQUE 3',
-            'OFRENDA MARIA JESUS': 'BLOQUE 3',
-            'BOLETOS VIEJO': 'BLOQUE 3',
-            'DESMALEZADORA DAEWOO FRANCISCA': 'BLOQUE 4',
-            'ZAPATILLAS VICTOR': 'BLOQUE 5',
-            'ZAPATILLAS NATANAEL': 'BLOQUE 5',
-            'ASADO': 'BLOQUE 6',
-            'MANTENIMIENTO VISA': 'BLOQUE 6',
-            'AMNSAT': 'BLOQUE 6',
-            'CCC WIFI': 'BLOQUE 6',
-            'CREDITO PERSONAL VICTOR': 'BLOQUE 6',
-            'CREDITO PERSONAL MARIA JESUS': 'BLOQUE 6',
-            'COMIDA FAMILIAR': 'BLOQUE 1'
+            'COMIDA FAMILIAR': 'BLOQUE 1',
+            'PROPIO FIJO': 'BLOQUE 2',
+            'PROPIO VARIABLE': 'BLOQUE 3',
+            'AJENO': 'BLOQUE 4'
         };
 
         function _autoFillBloque(supercatVal, subcatInputId) {
@@ -44510,6 +44491,20 @@ window.spToggleColumnas = function () {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', insertarBoton); else insertarBoton();
   setTimeout(insertarBoton, 1500);
+})();
+</script>
+<script id="bloqueSupercatScript">
+/* Nuevo ingreso/egreso: al escribir o elegir la supercategoría, la subcategoría se completa sola
+   (COMIDA FAMILIAR → BLOQUE 1, PROPIO FIJO → BLOQUE 2, PROPIO VARIABLE → BLOQUE 3, AJENO → BLOQUE 4). */
+(function () {
+    function aplicar() {
+        var sc = document.getElementById('inputIngEgrProveedor'), sub = document.getElementById('inputIngEgrSubcategoria');
+        if (!sc || !sub || typeof _supercat_bloque_map === 'undefined') return;
+        var b = _supercat_bloque_map[String(sc.value || '').toUpperCase().trim()];
+        if (b) sub.value = b;
+    }
+    document.addEventListener('input', function (e) { if (e.target && e.target.id === 'inputIngEgrProveedor') aplicar(); }, true);
+    document.addEventListener('change', function (e) { if (e.target && e.target.id === 'inputIngEgrProveedor') aplicar(); }, true);
 })();
 </script>
 </body>
