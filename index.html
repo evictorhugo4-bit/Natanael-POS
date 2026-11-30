@@ -30770,7 +30770,7 @@ const idSheet = _getIdSheet(r);
 
 /*dbg*/0&&console.log("IDSHEET:", idSheet);
 
-const ahora = new Date();
+const ahora = _pagoAhora('btnConfPagoIngreso');
 const id = Utils.genId();
 
 _sheetPagoIngresos.push({
@@ -30793,9 +30793,9 @@ fetchSheets({
       IDPAGOINGRESOS:id,
       IDINGRESOS:idSheet,
 
-      fecha: fechaSheet(new Date()),
+      fecha: fechaSheet(ahora),
 
-      fechaISO: new Date().toISOString(),
+      fechaISO: ahora.toISOString(),
 
       categoria: r.concepto || '',   // 📦 CAMBIADO
 
@@ -30892,7 +30892,7 @@ renderIngresos();
     }
 
     const idSheet = _getIdSheetEgr(r);
-    const ahora = new Date();
+    const ahora = _pagoAhora('btnConfPagoEgreso');
     const id = Utils.genId();
 
     // FECHA ORIGINAL = fecha del egreso original (no la fecha de hoy)
@@ -31140,7 +31140,7 @@ renderIngresos();
             const monto = parseFloat(document.getElementById('inputPagoVentaMonto').value)||0;
             if (monto <= 0) { mostrarToast('Ingresá un monto válido','error'); return; }
             const idSheet   = _getIdSheetVenta(r);
-            const ahora     = new Date();
+            const ahora     = _pagoAhora('btnConfPagoVenta');
             const id        = Utils.genId();
             const idCliente = String(r.idCliente || r.idSheet || '');
             const items = (r.items||[]).length > 0 ? r.items : [{ nombre: r.producto || '?', proveedor: '' }];
@@ -31327,7 +31327,7 @@ if(monto<=0){
 }
 
 const idSheet = _getIdSheetCompra(r);
-const ahora = new Date();
+const ahora = _pagoAhora('btnConfPagoCompra');
 const enviosPagoCompra = [];
 let detallesPagoCompra = [];
 
@@ -31574,7 +31574,7 @@ if (enviosPagoCompra.length) {
             const monto = parseFloat(document.getElementById('inputPagoIngNegMonto').value)||0;
             if(monto<=0) { mostrarToast('Ingresá un monto válido','error'); return; }
             const idSheet = _getIdSheetNN(r);
-            const ahora = new Date(); const id = Utils.genId();
+            const ahora = _pagoAhora('btnConfPagoIngNeg'); const id = Utils.genId();
             _sheetPagoIngNeg.push({ IDPAGOSINGRESOSNEGOCIO:id, IDINGRESOSNEGOCIO:idSheet, FECHA:fechaSheet(ahora), CLIENTE:r.cliente||'', 'FORMA DE PAGO':_pagoIngNegFP, MONTO:monto, 'FECHA ORIGINAL':r.fecha||'', fechaOriginal:r.fecha||'' });
           
 
@@ -31728,7 +31728,7 @@ _pagoEgrNegFP = 'EFECTIVO';
             const monto = parseFloat(document.getElementById('inputPagoEgrNegMonto').value)||0;
             if(monto<=0) { mostrarToast('Ingresá un monto válido','error'); return; }
             const idSheet = _getIdSheetEN(r);
-            const ahora = new Date(); const id = Utils.genId();
+            const ahora = _pagoAhora('btnConfPagoEgrNeg'); const id = Utils.genId();
             const estado = _pagoEgrNegFP === 'EFECTIVO' ? 'FINALIZADO' : 'PENDIENTE';
             _sheetPagoEgrNeg.push({ 
                 IDPAGOEGRESOSNEGOCIO: id, 
@@ -45057,6 +45057,52 @@ window.spToggleColumnas = function () {
         ${card(title('Deudas más antiguas para pagar primero','#f87171')+viejasHtml,'#f87171')}
       </div>`;
   };
+})();
+</script>
+
+<script id="pagoFechaEditableScript">
+/* Registrar pago (Venta, Compra, Ingreso, Egreso, Ingreso Negocio, Egreso Negocio): fecha y hora editables. */
+(function () {
+    var BTNS = ['btnConfPagoVenta','btnConfPagoCompra','btnConfPagoIngreso','btnConfPagoEgreso','btnConfPagoIngNeg','btnConfPagoEgrNeg'];
+    var ABRIR = { abrirPagoVenta:'btnConfPagoVenta', abrirPagoCompra:'btnConfPagoCompra', abrirPagoIngreso:'btnConfPagoIngreso', abrirPagoEgreso:'btnConfPagoEgreso', abrirPagoIngNeg:'btnConfPagoIngNeg', abrirPagoEgrNeg:'btnConfPagoEgrNeg', abrirPagoDesdeVenta:'btnConfPagoVenta' };
+    function p2(n){ return (n < 10 ? '0' : '') + n; }
+    function ahoraLocal(d){ d = d || new Date(); return d.getFullYear() + '-' + p2(d.getMonth()+1) + '-' + p2(d.getDate()) + 'T' + p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+    function campo(btnId) {
+        var id = 'pagoFecha_' + btnId, el = document.getElementById(id);
+        if (el) return el;
+        var btn = document.getElementById(btnId); if (!btn) return null;
+        var pie = btn.parentElement || btn;
+        var w = document.createElement('div');
+        w.style.cssText = 'padding:0 20px 10px;';
+        w.innerHTML = '<label style="display:block;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.08em;color:#fbbf24;margin-bottom:6px;">Fecha y hora del pago</label>' +
+            '<input type="datetime-local" id="' + id + '" style="width:100%;padding:10px 12px;border-radius:12px;border:2px solid #334155;background:#0f172a;color:#e2e8f0;font-weight:800;font-size:14px;">';
+        pie.parentNode.insertBefore(w, pie);
+        return document.getElementById(id);
+    }
+    function reset(btnId) {
+        var el = campo(btnId); if (!el) return;
+        el.value = ahoraLocal(); el.dataset.orig = el.value;
+    }
+    window._pagoAhora = function (btnId) {
+        try {
+            var el = document.getElementById('pagoFecha_' + btnId);
+            if (el && el.value && el.value !== el.dataset.orig) {
+                var m = el.value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+                if (m) { var d = new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5], new Date().getSeconds()); if (!isNaN(d.getTime())) return d; }
+            }
+        } catch (e) {}
+        return new Date();
+    };
+    Object.keys(ABRIR).forEach(function (fn) {
+        var orig = window[fn];
+        if (typeof orig !== 'function') return;
+        window[fn] = function () {
+            var r = orig.apply(this, arguments);
+            try { reset(ABRIR[fn]); } catch (e) {}
+            return r;
+        };
+    });
+    BTNS.forEach(function (b) { try { campo(b); } catch (e) {} });
 })();
 </script>
 </body>
