@@ -20173,7 +20173,7 @@ if (indicator) indicator.classList.remove('hidden');
                 document.getElementById('editarVentaTotal').textContent = '$' + Utils.fmt(v.total);
                 const fISO = v.fechaISO || v.fecha || '';
                 const fEl = document.getElementById('editarVentaFecha');
-                if (fEl && fISO) { try { fEl.value = new Date(new Date(fISO) - new Date().getTimezoneOffset()*60000).toISOString().slice(0,16); } catch(e){} }
+                if (fEl) { fEl.value = _fechaParaInputLocal(v); fEl.dataset.orig = fEl.value; }
                 // Cargar items para edición y recalcular total en tiempo real
                 _editVentaItems = JSON.parse(JSON.stringify(v.items || []));
                 renderItemsEditVenta();
@@ -21055,6 +21055,20 @@ if (indicator) indicator.classList.remove('hidden');
             };
         }
 
+        // Convierte la fecha de una venta ("dd/MM/yyyy HH:mm:ss" o ISO) al formato del input datetime-local (yyyy-MM-ddTHH:mm)
+        function _fechaParaInputLocal(v) {
+            try {
+                const raw = String((v && (v.fecha || v.fechaISO)) || '').trim();
+                let d = null;
+                const m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ ,T]+(\d{1,2}):(\d{2}))?/);
+                if (m) d = new Date(+m[3], +m[2]-1, +m[1], +(m[4]||0), +(m[5]||0), 0);
+                else if (v && v.fechaISO) d = new Date(v.fechaISO);
+                if (!d || isNaN(d.getTime())) return '';
+                const p2 = n => String(n).padStart(2,'0');
+                return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+'T'+p2(d.getHours())+':'+p2(d.getMinutes());
+            } catch(e) { return ''; }
+        }
+
         function editarVenta(id) {
             const v = historial.find(function(v){ return String(v.id) === String(id); });
             if (!v) return;
@@ -21065,7 +21079,7 @@ if (indicator) indicator.classList.remove('hidden');
             document.getElementById('editarVentaTotal').textContent = '$' + Utils.fmt(v.total);
             const fISO = v.fechaISO || v.fecha || '';
             const fEl = document.getElementById('editarVentaFecha');
-            if (fEl && fISO) { try { fEl.value = new Date(new Date(fISO) - new Date().getTimezoneOffset()*60000).toISOString().slice(0,16); } catch(e){} }
+            if (fEl) { fEl.value = _fechaParaInputLocal(v); fEl.dataset.orig = fEl.value; }
             // Cargar copia de items para edición
             _editVentaItems = JSON.parse(JSON.stringify(v.items || [])).map(function(item) {
                 const prodRef = (_sheetProductos || []).find(function(p) {
@@ -21156,16 +21170,16 @@ if (indicator) indicator.classList.remove('hidden');
             var fuente = (typeof _sheetProductos !== 'undefined' ? _sheetProductos : []);
             var filtrados = fuente.filter(function(p){ return (p.nombre||'').toUpperCase().includes(q); }).slice(0, 20);
             if (filtrados.length === 0) { drop.classList.add('hidden'); return; }
-            drop.innerHTML = filtrados.map(function(p) {
+            window._editVentaProdsFiltrados = filtrados;
+            drop.innerHTML = filtrados.map(function(p, idx) {
                 var foto = p.foto || p.imagen || '';
                 var thumb = foto
                     ? '<img src="' + foto + '" style="width:28px;height:28px;object-fit:cover;border-radius:6px;flex-shrink:0;">'
-                    : '<div style="width:28px;height:28px;border-radius:6px;background:var(--s-800,#1e293b);border:1px solid var(--s-700,#334155);display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;">??</div>';
-                var pSafe = (p.nombre||'').replace(/'/g, "\'");
-                var onDown = 'agregarProdEditVenta(' + JSON.stringify(String(p.id||'')) + ',' + JSON.stringify(pSafe) + ',' + (p.precio||0) + ',' + (p.costo||0) + ')';
+                    : '<div style="width:28px;height:28px;border-radius:6px;background:var(--s-800,#1e293b);border:1px solid var(--s-700,#334155);display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;">📦</div>';
+                // Se pasa solo el índice: antes el id/nombre iban dentro del atributo con comillas dobles y el clic nunca ejecutaba
                 return '<div style="display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--s-800,#1e293b);" ' +
-                    'onmouseover="this.style.background=\'rgba(16,185,129,0.08)\'" onmouseout="this.style.background=\'\'\'" ' +
-                    'onmousedown="' + onDown + '">' +
+                    'onmouseover="this.style.background=\'rgba(16,185,129,0.08)\'" onmouseout="this.style.background=\'\'" ' +
+                    'onmousedown="agregarProdEditVentaIdx(' + idx + ')">' +
                     thumb +
                     '<div style="flex:1;min-width:0;">' +
                         '<p style="font-size:11px;font-weight:900;color:#f1f5f9;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:uppercase;">' + Utils.escHtml(p.nombre||'') + '</p>' +
@@ -21174,6 +21188,12 @@ if (indicator) indicator.classList.remove('hidden');
                 '</div>';
             }).join('');
             drop.classList.remove('hidden');
+        }
+
+        function agregarProdEditVentaIdx(idx) {
+            var p = (window._editVentaProdsFiltrados || [])[idx];
+            if (!p) return;
+            agregarProdEditVenta(String(p.id || ''), String(p.nombre || ''), p.precio || 0, p.costo || 0);
         }
 
         function agregarProdEditVenta(id, nombre, precio, costo) {
@@ -21295,7 +21315,8 @@ if (indicator) indicator.classList.remove('hidden');
                        String(d.getMinutes()).padStart(2,'0') + ':' +
                        String(d.getSeconds()).padStart(2,'0');
             }
-            if (nuevaFecha) {
+            // Si no tocaron la fecha, se conserva la original (con sus segundos)
+            if (nuevaFecha && nuevaFecha !== (document.getElementById('editarVentaFecha')?.dataset.orig || '')) {
                 // datetime-local devuelve "2026-04-07T23:11" ? parsear como hora LOCAL
                 const partes = nuevaFecha.split('T');
                 const fechaSplit = partes[0].split('-');
@@ -41704,9 +41725,12 @@ setTimeout(function() {
     // ---------- Ventas por producto (se cachea 60 s) ----------
     var _vmCache = { t: 0, n: -1, map: null };
     function ventasMap() {
+        // Clave barata ANTES de armar la lista completa (antes se rearmaba 1 vez por producto)
+        var _nRaw = 0;
+        try { _nRaw = (historial || []).length + (_sheetVentas || []).length; } catch (e) {}
+        if (_vmCache.map && Date.now() - _vmCache.t < 60000 && _vmCache.n === _nRaw) return _vmCache.map;
         var ventas = [];
         try { ventas = todasLasVentas(); } catch (e) {}
-        if (_vmCache.map && Date.now() - _vmCache.t < 60000 && _vmCache.n === ventas.length) return _vmCache.map;
         var map = {}, ahora = Date.now();
         ventas.forEach(function (v) {
             var d = parseFecha(v.fechaISO) || parseFecha(v.fecha);
@@ -41720,7 +41744,7 @@ setTimeout(function() {
                 if (dias <= 28) r.u28 += (Number(it.cantidad) || 0);
             });
         });
-        _vmCache = { t: Date.now(), n: ventas.length, map: map };
+        _vmCache = { t: Date.now(), n: _nRaw, map: map };
         return map;
     }
     function diasSinVenta(p) {
