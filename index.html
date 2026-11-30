@@ -3335,6 +3335,7 @@ GUARDAR PRODUCTO
 
             <!-- Lista de operaciones: dos columnas -->
             <div id="tcLista" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start;"></div>
+            <div id="tcAnalisis" style="display:grid;gap:12px;margin-top:6px;"></div>
         </div>
 
         <!-- TAB CAJA & PROVEEDORES -->
@@ -15700,6 +15701,7 @@ if (indicator) indicator.classList.remove('hidden');
             const sumCredito = todos.reduce((s,r)=>s+r.credito,0);
             const sumPagado  = todos.reduce((s,r)=>s+r.pagado,0);
             const sumTotal   = todos.reduce((s,r)=>s+r.total,0);
+            try { window._tcDatos = { compras, egresos, desde, hasta }; if (window.tcRenderAnalisis) window.tcRenderAnalisis(); } catch(e) { console.error('tcAnalisis', e); }
             const pctPagado  = sumTotal > 0 ? Math.round((sumPagado/sumTotal)*100) : 0;
             if (el('tcTotalCredito')) el('tcTotalCredito').textContent = '$' + Utils.fmt(sumCredito);
             if (el('tcTotalPagado'))  el('tcTotalPagado').textContent  = '$' + Utils.fmt(sumPagado);
@@ -18852,7 +18854,7 @@ if (indicator) indicator.classList.remove('hidden');
           }
         }
 
-        function renderTabProveedor() {
+        function _renderTabProveedorLegacy() {
             const nombre = (document.getElementById('provStatSelect')?.value || '').trim();
             const cont = document.getElementById('tabProveedorContent');
             if (!cont) return;
@@ -44557,6 +44559,442 @@ window.spToggleColumnas = function () {
     }
     document.addEventListener('input', function (e) { if (e.target && e.target.id === 'inputIngEgrProveedor') aplicar(); }, true);
     document.addEventListener('change', function (e) { if (e.target && e.target.id === 'inputIngEgrProveedor') aplicar(); }, true);
+})();
+</script>
+
+<script id="provDashScript">
+(function(){
+  'use strict';
+  const up = x => String(x||'').trim().toUpperCase();
+  const esc = x => (window.Utils && Utils.escHtml) ? Utils.escHtml(String(x==null?'':x)) : String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const nf = v => Utils.fmt(Math.round(Number(v)||0));
+  const m$ = v => '$' + nf(v);
+  const num2date = n => { n=String(n); return new Date(+n.slice(0,4), +n.slice(4,6)-1, +n.slice(6,8), +n.slice(8,10)||0, +n.slice(10,12)||0); };
+  const fechaDe = r => { const n = parseFechaNum(r.fechaISO||r.fecha||''); return n ? num2date(n) : null; };
+  const fmtD = d => d ? String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear() : '-';
+  const MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+  const DIAS = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+  const ESPECIAL = ['CASA ERAZO','ERROR VENTA','ERROR VENTAS'];
+  const PAL = ['#60a5fa','#34d399','#fbbf24','#f472b6','#a78bfa','#fb923c','#22d3ee'];
+  if (!window._provPer) window._provPer = '90';
+
+  function thumb(nom, sz){
+    sz = sz||26;
+    let f = '';
+    try { f = (typeof obtenerFotoProductoPorNombre==='function' ? obtenerFotoProductoPorNombre(nom) : '') || ''; } catch(e){}
+    if (f) return `<img src="${f.startsWith('data:')?f:driveUrl(f)}" style="width:${sz}px;height:${sz}px;object-fit:contain;border-radius:7px;background:#0f172a;border:1px solid #334155;flex-shrink:0;" onerror="this.style.display='none'">`;
+    return `<span style="width:${sz}px;height:${sz}px;border-radius:7px;background:#1e293b;border:1px solid #334155;display:inline-flex;align-items:center;justify-content:center;font-size:${Math.round(sz*0.5)}px;flex-shrink:0;">📦</span>`;
+  }
+  const card = (inner, col, extra) => `<div style="padding:12px;border-radius:16px;background:var(--s-900,#0f172a);border:1px solid ${col||'#334155'}55;min-width:0;${extra||''}">${inner}</div>`;
+  const title = (t, col) => `<div style="font-size:10px;font-weight:900;color:${col||'#cbd5e1'};text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px;">${t}</div>`;
+  const kpi = (t, v, col, sub) => `<div style="padding:10px 12px;border-radius:14px;background:var(--s-900,#0f172a);border:1px solid ${col}44;min-width:0;"><div style="font-size:9px;font-weight:900;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;">${t}</div><div style="font-size:19px;font-weight:900;color:${col};font-family:monospace;margin-top:3px;white-space:nowrap;">${v}</div><div style="font-size:9px;font-weight:800;color:#64748b;margin-top:2px;">${sub||''}</div></div>`;
+  const badge = (t, c) => `<span style="font-size:8px;font-weight:900;color:${c};background:${c}18;border:1px solid ${c}44;border-radius:99px;padding:2px 7px;text-transform:uppercase;white-space:nowrap;">${t}</span>`;
+
+  function compraTotal(c){
+    return (c.items||[]).length ? (c.items||[]).reduce((s,it)=>s+(Number(it.pagoTotal||it.subtotal)||0),0) : (Number(c.total)||0);
+  }
+  function compraCredito(c){
+    return (c.items||[]).length ? (c.items||[]).reduce((s,it)=>s+(Number(it.pagoCredito)||0),0) : (Number(c.credito)||0);
+  }
+
+  function buildDash(nombre){
+    const nUp = up(nombre);
+    const per = window._provPer;
+    const hoy = new Date();
+    const desde = per==='0' ? null : new Date(hoy.getTime() - Number(per)*86400000);
+    const inPer = f => !desde || (f && f >= desde);
+
+    const prodMap = {};
+    (_sheetProductos||[]).forEach(p => { prodMap[up(p.nombre)] = p; });
+    const provObj = [...(_sheetProveedoresNegocio||[]), ...(_sheetProveedoresGastos||[])].find(p => up(p.nombre)===nUp);
+
+    // ---------- VENTAS (todas) ----------
+    const vAll = [];
+    ventasParaCalculo().forEach(v => {
+      const f = fechaDe(v); if (!f) return;
+      const esp = ESPECIAL.includes(up(v.cliente));
+      (v.items||[]).forEach(it => {
+        const pr = up(it.proveedor || (prodMap[up(it.nombre)]||{}).proveedor);
+        if (pr !== nUp) return;
+        const cant = parseFloat(it.cantidad)||1;
+        const precio = _precioItemProveedor(it), costo = _capitalItemProveedor(it);
+        vAll.push({ f, cli: String(v.cliente||'?').trim()||'?', esp, nombre: String(it.nombre||'?').trim(), cant, precio, costo, gan: esp ? 0 : Math.max(0, precio-costo) });
+      });
+    });
+    const vPer = vAll.filter(r => inPer(r.f));
+
+    // ---------- COMPRAS (todas) ----------
+    const cAll = (_sheetCompras||[]).filter(c => up(c.proveedor)===nUp).map(c => ({ c, f: fechaDe(c), total: compraTotal(c) })).filter(x => x.f).sort((a,b)=>a.f-b.f);
+    const cPer = cAll.filter(x => inPer(x.f));
+
+    // ---------- Pagos / deuda ----------
+    const comprasProv = cAll.map(x=>x.c);
+    const pagosComp = (_sheetPagoCompras||[]).filter(p => {
+      const pId = String(p.IDCOMPRAS||p.idCompra||'').trim();
+      if (pId) return comprasProv.some(r => { const rId = String(r.idSheet||r.id||'').trim(); return rId && pId===rId; });
+      return up(p.proveedor)===nUp;
+    });
+    const totalCred = comprasProv.reduce((s,c)=>s+compraCredito(c),0);
+    const totalPag = pagosComp.reduce((s,p)=>s+(Number(p.MONTO||p.monto)||0),0);
+    const deudaProv = Math.max(0, totalCred-totalPag);
+
+    // deuda de clientes (capital) por este proveedor
+    const cobros = {};
+    (_pagoVentasSheet||[]).forEach(p => { const id = String(p.idVenta||p.IDVENTAS||'').trim(); if(id) cobros[id]=(cobros[id]||0)+(parseFloat(p.monto||p.MONTO)||0); });
+    const deudaCli = {}; let totalDeudaCli = 0;
+    ventasParaCalculo().forEach(v => {
+      let r = null; try { r = calcularResumenProveedorVenta(v, nombre, cobros); } catch(e){}
+      if (!r || r.esClienteEspecial || !r.deudaAbierta) return;
+      const cli = String(v.cliente||'?').trim()||'?';
+      r.detalles.forEach(d => { if (d.capitalItem>0){ deudaCli[cli]=(deudaCli[cli]||0)+d.capitalItem; totalDeudaCli+=d.capitalItem; } });
+    });
+
+    // ---------- Agregados por producto ----------
+    const dias = (function(){
+      if (desde) return Math.max(1, Number(per));
+      const mn = vAll.reduce((m,r)=>!m||r.f<m?r.f:m, null);
+      return mn ? Math.max(1, Math.ceil((hoy-mn)/86400000)) : 1;
+    })();
+    const P = {};
+    const getP = n => { const k=up(n); return P[k] || (P[k]={ nombre:n, vCant:0, vPrecio:0, vCosto:0, gan:0, cCant:0, cTotal:0, ultV:null, costos:[] }); };
+    (_sheetProductos||[]).filter(p=>up(p.proveedor)===nUp).forEach(p=>getP(String(p.nombre||'').trim()));
+    vPer.forEach(r => { const o=getP(r.nombre); o.vCant+=r.cant; o.vPrecio+=r.precio; o.vCosto+=r.costo; o.gan+=r.gan; if(!o.ultV||r.f>o.ultV) o.ultV=r.f; });
+    cPer.forEach(x => (x.c.items||[]).forEach(it => { const o=getP(String(it.nombre||'?').trim()); o.cCant+=parseFloat(it.cantidad)||0; o.cTotal+=Number(it.pagoTotal||it.subtotal)||0; }));
+    cAll.forEach(x => (x.c.items||[]).forEach(it => {
+      const cant = parseFloat(it.cantidad)||1;
+      const unit = parseFloat(it.precioCosto||it.costo)||0;
+      if (unit>0) getP(String(it.nombre||'?').trim()).costos.push({ f:x.f, unit });
+    }));
+    try { recalcularTodosLosStocks(); } catch(e){}
+    const rows = Object.values(P).map(o => {
+      const prod = prodMap[up(o.nombre)];
+      const stock = prod ? _stockVisibleProducto(prod) : 0;
+      const costoAct = prod ? (parseFloat(prod.costo)||0) : 0;
+      const precioAct = prod ? (parseFloat(prod.precio)||0) : 0;
+      const vd = o.vCant/dias;
+      const diasStock = vd>0 ? stock/vd : null;
+      const margen = o.vPrecio>0 ? (o.gan/o.vPrecio*100) : null;
+      const margenAct = precioAct>0 && costoAct>0 ? ((precioAct-costoAct)/precioAct*100) : null;
+      const cs = o.costos.slice().sort((a,b)=>a.f-b.f);
+      const ult = cs.length ? cs[cs.length-1].unit : 0;
+      const ant = cs.length>1 ? cs[cs.length-2].unit : 0;
+      const primero = cs.length ? cs[0].unit : 0;
+      const varUlt = ant>0 ? (ult-ant)/ant*100 : null;
+      const varTot = cs.length>1 && primero>0 ? (ult-primero)/primero*100 : null;
+      const mgUlt = precioAct>0 && ult>0 ? (precioAct-ult)/precioAct*100 : null;
+      const sug = vd>0 ? Math.max(0, Math.ceil(vd*15 - stock)) : 0;
+      return { ...o, prod, stock, costoAct, precioAct, vd, diasStock, margen, margenAct, ult, ant, varUlt, varTot, mgUlt, sug, valorStock: stock*costoAct, valorStockVenta: stock*precioAct };
+    });
+    const conVentas = rows.filter(r=>r.vCant>0).sort((a,b)=>b.gan-a.gan);
+    const top3 = new Set(conVentas.slice(0,3).filter(r=>r.gan>0).map(r=>up(r.nombre)));
+    rows.forEach(r => {
+      r.tags = [];
+      if (r.vd>0 && (r.stock<=0 || (r.diasStock!==null && r.diasStock<=7))) r.tags.push(['Reponer','#f59e0b']);
+      if (r.vCant===0 && r.stock>0) r.tags.push(['Dormido','#94a3b8']);
+      if (r.vCant>0 && r.margen!==null && r.margen<12) r.tags.push(['Margen bajo','#f87171']);
+      if (top3.has(up(r.nombre))) r.tags.push(['Estrella','#34d399']);
+    });
+
+    // ---------- KPIs ----------
+    const compraste = cPer.reduce((s,x)=>s+x.total,0);
+    const vNoEsp = vPer.filter(r=>!r.esp);
+    const vendiste = vNoEsp.reduce((s,r)=>s+r.precio,0);
+    const costoVend = vPer.reduce((s,r)=>s+r.costo,0);
+    const ganancia = vPer.reduce((s,r)=>s+r.gan,0);
+    const aCasa = vPer.filter(r=>r.esp).reduce((s,r)=>s+r.costo,0);
+    const margenG = vendiste>0 ? ganancia/vendiste*100 : 0;
+    const rot = compraste>0 ? costoVend/compraste*100 : 0;
+    const stockCosto = rows.reduce((s,r)=>s+r.valorStock,0);
+    const stockVenta = rows.reduce((s,r)=>s+r.valorStockVenta,0);
+    const ultC = cAll.length ? cAll[cAll.length-1].f : null;
+    const diasUltC = ultC ? Math.floor((hoy-ultC)/86400000) : null;
+    const fechasC = Array.from(new Set(cAll.map(x=>x.f.toDateString()))).map(d=>new Date(d)).sort((a,b)=>a-b);
+    let frec = null;
+    if (fechasC.length>1) frec = (fechasC[fechasC.length-1]-fechasC[0])/86400000/(fechasC.length-1);
+    const ticketC = cPer.length ? compraste/cPer.length : 0;
+    const diasStockProm = (function(){ const x=rows.filter(r=>r.diasStock!==null&&r.stock>0); return x.length? x.reduce((s,r)=>s+r.diasStock,0)/x.length : null; })();
+    const dormidoCap = rows.filter(r=>r.vCant===0&&r.stock>0).reduce((s,r)=>s+r.valorStock,0);
+
+    // ---------- Gráfico mensual (últimos 6 meses, sin filtro) ----------
+    const meses = [];
+    for (let i=5;i>=0;i--) { const d=new Date(hoy.getFullYear(), hoy.getMonth()-i, 1); meses.push({ k:d.getFullYear()*100+d.getMonth(), l:MESES[d.getMonth()], c:0, v:0, g:0 }); }
+    const mk = f => f.getFullYear()*100+f.getMonth();
+    cAll.forEach(x => { const m=meses.find(o=>o.k===mk(x.f)); if(m) m.c+=x.total; });
+    vAll.forEach(r => { const m=meses.find(o=>o.k===mk(r.f)); if(m){ if(!r.esp) m.v+=r.precio; m.g+=r.gan; } });
+    const mMax = Math.max(1, ...meses.map(m=>Math.max(m.c,m.v,m.g)));
+    const W=560,H=190,pl=8,pb=24,pt=10, bw=14, gap=4, grp=(bw*3+gap*2), step=(W-pl*2)/meses.length;
+    const barSvg = meses.map((m,i)=>{
+      const x0 = pl + i*step + (step-grp)/2;
+      const bar = (val,col,j) => { const h=Math.max(val>0?2:0,(val/mMax)*(H-pb-pt)); return `<rect x="${(x0+j*(bw+gap)).toFixed(1)}" y="${(H-pb-h).toFixed(1)}" width="${bw}" height="${h.toFixed(1)}" rx="3" fill="${col}"><title>${m.l}: ${m$(val)}</title></rect>`; };
+      return bar(m.c,'#60a5fa',0)+bar(m.v,'#34d399',1)+bar(m.g,'#fbbf24',2)+`<text x="${(pl+i*step+step/2).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10" font-weight="800" fill="#94a3b8">${m.l}</text>`;
+    }).join('');
+    const chartMensual = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">${barSvg}</svg>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:9px;font-weight:900;margin-top:4px;"><span style="color:#60a5fa;">■ Compras</span><span style="color:#34d399;">■ Ventas</span><span style="color:#fbbf24;">■ Ganancia</span></div>`;
+
+    // ---------- Dona ganancia por producto ----------
+    const gTot = conVentas.reduce((s,r)=>s+r.gan,0);
+    const seg = conVentas.filter(r=>r.gan>0).slice(0,6).map((r,i)=>({ n:r.nombre, v:r.gan, col:PAL[i] }));
+    const otros = conVentas.filter(r=>r.gan>0).slice(6).reduce((s,r)=>s+r.gan,0);
+    if (otros>0) seg.push({ n:'Otros', v:otros, col:'#64748b' });
+    let ac=0;
+    const conic = seg.length ? seg.map(x=>{ const a=ac/gTot*100; ac+=x.v; const b=ac/gTot*100; return `${x.col} ${a.toFixed(2)}% ${b.toFixed(2)}%`; }).join(',') : '#1e293b 0 100%';
+    const leyenda = seg.map(x=>`<div style="display:flex;align-items:center;gap:6px;font-size:10px;font-weight:800;color:#cbd5e1;min-width:0;"><span style="width:10px;height:10px;border-radius:3px;background:${x.col};flex-shrink:0;"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">${esc(x.n)}</span><span style="color:#94a3b8;font-family:monospace;">${(x.v/gTot*100).toFixed(0)}%</span></div>`).join('');
+    const dona = `<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;"><div style="position:relative;width:128px;height:128px;flex-shrink:0;"><div style="width:100%;height:100%;border-radius:50%;background:conic-gradient(${conic});"></div><div style="position:absolute;inset:26px;border-radius:50%;background:var(--s-900,#0f172a);display:flex;flex-direction:column;align-items:center;justify-content:center;"><div style="font-size:8px;font-weight:900;color:#64748b;">GANANCIA</div><div style="font-size:12px;font-weight:900;color:#fbbf24;font-family:monospace;">${m$(gTot)}</div></div></div><div style="display:grid;gap:5px;flex:1;min-width:130px;">${leyenda||'<div style="font-size:10px;color:#64748b;font-weight:800;">Sin ventas en el período</div>'}</div></div>`;
+
+    // ---------- Días de la semana ----------
+    const dSem = [0,0,0,0,0,0,0];
+    vNoEsp.forEach(r=>{ dSem[r.f.getDay()]+=r.precio; });
+    const dMax = Math.max(1,...dSem);
+    const mejorDia = dSem.indexOf(Math.max(...dSem));
+    const chartSem = `<div style="display:flex;align-items:flex-end;gap:6px;height:120px;">${dSem.map((v,i)=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:3px;"><div style="font-size:8px;font-weight:900;color:#94a3b8;">${v>0?m$(v):''}</div><div style="width:100%;height:${(v/dMax*80).toFixed(0)}px;min-height:${v>0?3:0}px;border-radius:6px 6px 2px 2px;background:${i===mejorDia&&v>0?'linear-gradient(180deg,#34d399,#059669)':'linear-gradient(180deg,#38bdf8,#0369a1)'};"></div><div style="font-size:9px;font-weight:900;color:${i===mejorDia&&v>0?'#34d399':'#64748b'};">${DIAS[i]}</div></div>`).join('')}</div>`;
+
+    // ---------- Top clientes ----------
+    const cliMap = {};
+    vNoEsp.forEach(r=>{ const o=cliMap[r.cli]||(cliMap[r.cli]={ n:r.cli, v:0, g:0 }); o.v+=r.precio; o.g+=r.gan; });
+    const cliArr = Object.values(cliMap).sort((a,b)=>b.v-a.v);
+    const cMax = Math.max(1,...cliArr.map(x=>x.v));
+    const topCli = cliArr.slice(0,6).map(x=>`<div style="display:grid;grid-template-columns:minmax(70px,110px) 1fr auto;gap:8px;align-items:center;font-size:10px;"><span style="font-weight:800;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(x.n)}</span><div style="height:9px;border-radius:99px;background:#1e293b;overflow:hidden;"><div style="height:100%;width:${(x.v/cMax*100).toFixed(1)}%;background:linear-gradient(90deg,#a78bfa,#6366f1);border-radius:99px;"></div></div><span style="font-family:monospace;font-weight:900;color:#c4b5fd;">${m$(x.v)}</span></div>`).join('') || '<div style="font-size:10px;color:#64748b;font-weight:800;">Sin ventas en el período</div>';
+
+    // ---------- Ranking productos por ganancia (barras) ----------
+    const gMax = Math.max(1,...conVentas.map(r=>r.gan));
+    const topProd = conVentas.slice(0,8).map((r,i)=>`<div style="display:grid;grid-template-columns:minmax(110px,190px) 1fr auto;gap:8px;align-items:center;">
+        <div style="display:flex;align-items:center;gap:6px;min-width:0;">${thumb(r.nombre,24)}<span style="font-size:10px;font-weight:800;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.nombre)}</span></div>
+        <div style="height:10px;border-radius:99px;background:#1e293b;overflow:hidden;"><div style="height:100%;width:${(r.gan/gMax*100).toFixed(1)}%;background:linear-gradient(90deg,#fbbf24,#f59e0b);border-radius:99px;"></div></div>
+        <div style="text-align:right;font-family:monospace;font-size:10px;font-weight:900;color:#fbbf24;white-space:nowrap;">${m$(r.gan)} <span style="color:#64748b;">· ${r.margen!==null?r.margen.toFixed(0)+'%':''}</span></div></div>`).join('') || '<div style="font-size:10px;color:#64748b;font-weight:800;">Sin ventas en el período</div>';
+
+    // ---------- Capital comprometido ----------
+    const capMax = Math.max(1, stockCosto, deudaProv, totalDeudaCli);
+    const capBar = (t,v,c,sub) => `<div><div style="display:flex;justify-content:space-between;font-size:10px;font-weight:900;"><span style="color:#cbd5e1;">${t}</span><span style="color:${c};font-family:monospace;">${m$(v)}</span></div><div style="height:9px;border-radius:99px;background:#1e293b;overflow:hidden;margin:3px 0;"><div style="height:100%;width:${(v/capMax*100).toFixed(1)}%;background:${c};border-radius:99px;"></div></div><div style="font-size:9px;color:#64748b;font-weight:700;">${sub}</div></div>`;
+    const capital = `<div style="display:grid;gap:10px;">${capBar('Plata en stock (a costo)',stockCosto,'#60a5fa','Si lo vendés todo a precio de lista: '+m$(stockVenta)+' (ganancia potencial '+m$(stockVenta-stockCosto)+')')}${capBar('Le debés al proveedor',deudaProv,'#f87171',deudaProv>0?'Pendiente de pago':'Estás al día')}${capBar('Clientes te deben (capital)',totalDeudaCli,'#fbbf24',Object.keys(deudaCli).length+' cliente(s) con deuda de este proveedor')}</div>`;
+
+    // ---------- Alertas / insights ----------
+    const ins = [];
+    const mejor = conVentas[0];
+    if (mejor && gTot>0) ins.push(['⭐','#34d399','Producto estrella',`<b>${esc(mejor.nombre)}</b> te deja el ${(mejor.gan/gTot*100).toFixed(0)}% de la ganancia de este proveedor (${m$(mejor.gan)}). Nunca dejes que se agote.`]);
+    const mgAlto = conVentas.filter(r=>r.vCant>=2&&r.margen!==null).sort((a,b)=>b.margen-a.margen)[0];
+    if (mgAlto) ins.push(['💎','#a78bfa','Mayor margen',`<b>${esc(mgAlto.nombre)}</b> deja ${mgAlto.margen.toFixed(0)}% de margen. Si podés empujarlo más, mejora tu rentabilidad.`]);
+    const repo = rows.filter(r=>r.tags.some(t=>t[0]==='Reponer'));
+    if (repo.length) ins.push(['🛒','#f59e0b','Reponer pronto',`${repo.length} producto(s) se acaban en menos de 7 días o ya no hay: <b>${repo.slice(0,3).map(r=>esc(r.nombre)).join(', ')}</b>${repo.length>3?'…':''}.`]);
+    if (dormidoCap>0) ins.push(['😴','#94a3b8','Plata parada',`Tenés ${m$(dormidoCap)} en productos de este proveedor sin ventas en el período. Ofertalos o no los vuelvas a comprar.`]);
+    const subio = rows.filter(r=>r.varUlt!==null&&r.varUlt>=5).sort((a,b)=>b.varUlt-a.varUlt)[0];
+    if (subio) ins.push(['📈','#f87171','Subió el costo',`<b>${esc(subio.nombre)}</b> subió ${subio.varUlt.toFixed(0)}% en la última compra (de ${m$(subio.ant)} a ${m$(subio.ult)}). Revisá si tu precio de venta lo acompaña.`]);
+    const mgMalo = rows.filter(r=>r.mgUlt!==null&&r.mgUlt<10&&r.precioAct>0).sort((a,b)=>a.mgUlt-b.mgUlt)[0];
+    if (mgMalo) ins.push(['⚠️','#fb7185','Margen en riesgo',`<b>${esc(mgMalo.nombre)}</b>: con el último costo (${m$(mgMalo.ult)}) y precio ${m$(mgMalo.precioAct)} te queda solo ${mgMalo.mgUlt.toFixed(0)}% de margen.`]);
+    if (cliArr.length && vendiste>0) ins.push(['👤','#c4b5fd','Cliente principal',`<b>${esc(cliArr[0].n)}</b> concentra el ${(cliArr[0].v/vendiste*100).toFixed(0)}% de lo que vendés de este proveedor.`]);
+    if (vendiste>0) ins.push(['📅','#38bdf8','Día más fuerte',`Tus mejores ventas de este proveedor son los <b>${['domingos','lunes','martes','miércoles','jueves','viernes','sábados'][mejorDia]}</b>. Tené el stock listo ese día.`]);
+    if (frec!==null && diasUltC!==null) ins.push(['🚚','#60a5fa','Ritmo de compra',`Le comprás cada ~${frec.toFixed(0)} días y la última compra fue hace ${diasUltC} día(s)${diasUltC>frec*1.3?' — <b>ya te toca</b> volver a pedir':''}.`]);
+    if (deudaProv>0) ins.push(['💳','#f87171','Deuda con el proveedor',`Le debés ${m$(deudaProv)}. Tus clientes te deben ${m$(totalDeudaCli)} de este proveedor${totalDeudaCli>=deudaProv?' (cobrándolo cubrís la deuda)':''}.`]);
+    const insHtml = ins.map(x=>`<div style="display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:12px;background:${x[1]}12;border:1px solid ${x[1]}33;"><div style="font-size:16px;line-height:1;">${x[0]}</div><div style="min-width:0;"><div style="font-size:9px;font-weight:900;color:${x[1]};text-transform:uppercase;">${x[2]}</div><div style="font-size:11px;color:#e2e8f0;font-weight:600;line-height:1.35;">${x[3]}</div></div></div>`).join('') || '<div style="font-size:10px;color:#64748b;font-weight:800;">Sin datos suficientes para sacar conclusiones.</div>';
+
+    // ---------- Reponer: lista con sugerido ----------
+    const listaRepo = rows.filter(r=>r.vd>0 && r.sug>0).sort((a,b)=>(a.diasStock??0)-(b.diasStock??0)).slice(0,10);
+    const repoHtml = listaRepo.length ? listaRepo.map(r=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #1e293b;">${thumb(r.nombre,26)}<div style="flex:1;min-width:0;"><div style="font-size:11px;font-weight:800;color:#f1f5f9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.nombre)}${window._fichaBtn?window._fichaBtn(r.nombre):''}</div><div style="font-size:9px;color:#64748b;font-weight:700;">Stock ${Utils.fmt(r.stock)} · vendés ~${r.vd.toFixed(1)}/día · alcanza ${r.diasStock!==null?r.diasStock.toFixed(0):'0'} día(s)</div></div><div style="text-align:right;"><div style="font-size:8px;font-weight:900;color:#64748b;">COMPRAR (15 DÍAS)</div><div style="font-size:13px;font-weight:900;color:#f59e0b;font-family:monospace;">${Utils.fmt(r.sug)}</div></div></div>`).join('') : '<div style="font-size:10px;color:#64748b;font-weight:800;">Nada urgente para reponer con el ritmo de ventas actual.</div>';
+
+    // ---------- Variación de costos ----------
+    const listaCosto = rows.filter(r=>r.varTot!==null && Math.abs(r.varTot)>=1).sort((a,b)=>Math.abs(b.varTot)-Math.abs(a.varTot)).slice(0,8);
+    const costoHtml = listaCosto.length ? listaCosto.map(r=>{ const c=r.varTot>0?'#f87171':'#34d399'; return `<div style="display:grid;grid-template-columns:minmax(100px,1fr) auto auto;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #1e293b;font-size:10px;"><span style="font-weight:800;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.nombre)}</span><span style="color:#94a3b8;font-family:monospace;">${m$(r.costos.slice().sort((a,b)=>a.f-b.f)[0].unit)} → ${m$(r.ult)}</span><span style="font-weight:900;color:${c};font-family:monospace;">${r.varTot>0?'▲':'▼'} ${Math.abs(r.varTot).toFixed(0)}%</span></div>`; }).join('') : '<div style="font-size:10px;color:#64748b;font-weight:800;">Sin variaciones de costo registradas (hacen falta 2 o más compras del mismo producto).</div>';
+
+    // ---------- Tabla de productos ----------
+    const rowsT = rows.filter(r=>r.vCant>0||r.stock>0||r.cCant>0).sort((a,b)=>b.gan-a.gan || b.valorStock-a.valorStock);
+    const tabla = `<div style="overflow:auto;max-height:520px;border-radius:12px;"><table style="width:100%;border-collapse:collapse;font-size:10px;min-width:720px;"><thead style="position:sticky;top:0;background:#0f172a;z-index:1;"><tr style="border-bottom:1px solid #334155;color:#94a3b8;text-transform:uppercase;font-size:9px;font-weight:900;"><th style="text-align:left;padding:7px 6px;">Producto</th><th style="text-align:right;padding:7px 6px;">Vendido</th><th style="text-align:right;padding:7px 6px;">Ventas</th><th style="text-align:right;padding:7px 6px;">Ganancia</th><th style="text-align:right;padding:7px 6px;">Margen</th><th style="text-align:right;padding:7px 6px;">Stock</th><th style="text-align:right;padding:7px 6px;">Días stock</th><th style="text-align:left;padding:7px 6px;">Estado</th></tr></thead><tbody>${rowsT.map(r=>`<tr style="border-bottom:1px solid #1e293b;"><td style="padding:6px;"><div style="display:flex;align-items:center;gap:6px;">${thumb(r.nombre,24)}<span style="font-weight:800;color:#f1f5f9;">${esc(r.nombre)}${window._fichaBtn?window._fichaBtn(r.nombre):''}</span></div></td><td style="text-align:right;padding:6px;color:#cbd5e1;font-weight:800;">${Utils.fmt(r.vCant)}</td><td style="text-align:right;padding:6px;color:#e2e8f0;font-family:monospace;">${m$(r.vPrecio)}</td><td style="text-align:right;padding:6px;color:#fbbf24;font-weight:900;font-family:monospace;">${m$(r.gan)}</td><td style="text-align:right;padding:6px;font-weight:900;color:${r.margen===null?'#475569':r.margen<12?'#f87171':r.margen<25?'#fbbf24':'#34d399'};">${r.margen===null?'-':r.margen.toFixed(0)+'%'}</td><td style="text-align:right;padding:6px;color:#60a5fa;font-weight:900;">${Utils.fmt(r.stock)}</td><td style="text-align:right;padding:6px;color:#94a3b8;">${r.diasStock===null?'-':r.diasStock.toFixed(0)}</td><td style="padding:6px;"><div style="display:flex;gap:4px;flex-wrap:wrap;">${r.tags.map(t=>badge(t[0],t[1])).join('')}</div></td></tr>`).join('') || '<tr><td colspan="8" style="padding:14px;text-align:center;color:#64748b;">Sin movimientos</td></tr>'}</tbody></table></div>`;
+
+    // ---------- Encabezado ----------
+    let foto = '';
+    try {
+      let raw = String(provObj?.imagen||provObj?.foto||'').trim();
+      if (raw.startsWith('[')) { try { raw = String((JSON.parse(raw)||[]).find(Boolean)||''); } catch(e){} }
+      if (raw) foto = `<img src="${raw.startsWith('data:')||raw.startsWith('http')?raw:driveUrl(raw)}" style="width:46px;height:46px;border-radius:12px;object-fit:cover;border:2px solid #334155;" onerror="this.style.display='none'">`;
+    } catch(e){}
+    if (!foto) foto = `<span style="width:46px;height:46px;border-radius:12px;background:#1e293b;border:2px solid #475569;display:inline-flex;align-items:center;justify-content:center;font-size:20px;">🏭</span>`;
+    const chip = (v,l) => `<button onclick="window._provPer='${v}';renderTabProveedor()" style="padding:6px 12px;border-radius:10px;font-size:10px;font-weight:900;text-transform:uppercase;cursor:pointer;border:1px solid ${window._provPer===v?'#f59e0b':'#334155'};background:${window._provPer===v?'#f59e0b':'#1e293b'};color:${window._provPer===v?'#000':'#cbd5e1'};">${l}</button>`;
+    const perLbl = per==='0' ? 'todo el historial' : 'últimos '+per+' días';
+    const head = `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:18px;background:linear-gradient(135deg,#1e293b,#0f172a);border:1.5px solid #334155;">
+      <div style="display:flex;align-items:center;gap:12px;min-width:0;">${foto}<div><div style="font-size:16px;font-weight:900;color:#f8fafc;text-transform:uppercase;font-style:italic;">${esc(nombre)}</div><div style="font-size:10px;font-weight:800;color:#64748b;">Tablero del proveedor · ${perLbl}${ultC?' · última compra '+fmtD(ultC):''}</div></div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">${chip('30','30 días')}${chip('90','90 días')}${chip('365','1 año')}${chip('0','Todo')}</div></div>`;
+
+    const kpis = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">
+      ${kpi('Compraste', m$(compraste), '#60a5fa', cPer.length+' compra(s)'+(cPer.length?' · ticket '+m$(ticketC):''))}
+      ${kpi('Vendiste', m$(vendiste), '#34d399', 'a clientes'+(aCasa>0?' · +'+m$(aCasa)+' consumo propio':''))}
+      ${kpi('Ganancia', m$(ganancia), '#fbbf24', 'margen '+margenG.toFixed(1)+'%')}
+      ${kpi('Rotación', rot.toFixed(0)+'%', rot<50?'#f87171':rot<90?'#fbbf24':'#34d399', 'vendido a costo ÷ comprado')}
+      ${kpi('Plata en stock', m$(stockCosto), '#38bdf8', diasStockProm!==null?'alcanza ~'+diasStockProm.toFixed(0)+' días':'sin ritmo de ventas')}
+      ${kpi('Le debés', m$(deudaProv), deudaProv>0?'#f87171':'#34d399', deudaProv>0?'pendiente de pago':'al día')}
+      ${kpi('Clientes te deben', m$(totalDeudaCli), totalDeudaCli>0?'#fb923c':'#34d399', 'capital de este proveedor')}
+      ${kpi('Ritmo de compra', frec!==null?'c/'+frec.toFixed(0)+' días':'-', '#a78bfa', diasUltC!==null?'última hace '+diasUltC+' día(s)':'sin compras')}
+    </div>`;
+
+    return `<div style="display:grid;gap:12px;">
+      ${head}${kpis}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;">
+        ${card(title('💡 Lo que tenés que saber','#fbbf24')+`<div style="display:grid;gap:8px;">${insHtml}</div>`,'#f59e0b')}
+        ${card(title('Compras vs ventas vs ganancia · últimos 6 meses','#38bdf8')+chartMensual,'#38bdf8')}
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+        ${card(title('¿Qué productos te dejan la ganancia?','#fbbf24')+dona,'#fbbf24')}
+        ${card(title('Top productos por ganancia','#fbbf24')+`<div style="display:grid;gap:7px;">${topProd}</div>`,'#fbbf24')}
+        ${card(title('Tu plata con este proveedor','#60a5fa')+capital,'#60a5fa')}
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+        ${card(title('🛒 Qué reponer (cubre 15 días)','#f59e0b')+repoHtml,'#f59e0b')}
+        ${card(title('📈 Cómo cambió el costo','#f87171')+costoHtml,'#f87171')}
+        ${card(title('Ventas por día de la semana','#38bdf8')+chartSem,'#38bdf8')}
+        ${card(title('Quién te compra más de este proveedor','#a78bfa')+`<div style="display:grid;gap:7px;">${topCli}</div>`,'#a78bfa')}
+      </div>
+      ${card(title('Rendimiento por producto','#cbd5e1')+tabla,'#334155')}
+    </div>`;
+  }
+
+  window.renderTabProveedor = function(){
+    const nombre = (document.getElementById('provStatSelect')?.value || '').trim();
+    try { if (typeof _renderTabProveedorLegacy === 'function') _renderTabProveedorLegacy(); } catch(e){ console.error('prov legacy', e); }
+    const cont = document.getElementById('tabProveedorContent');
+    if (!cont || !nombre) return;
+    const legacy = cont.innerHTML;
+    let html;
+    try { html = buildDash(nombre); }
+    catch(e){ console.error('prov dash', e); html = '<p class="text-center text-slate-500 text-[10px] font-black uppercase py-4">No se pudo armar el tablero: '+esc(e.message)+'</p>'; }
+    cont.innerHTML = html + `<details style="margin-top:14px;border:1px solid #334155;border-radius:16px;padding:10px 12px;background:rgba(15,23,42,.4);"><summary style="cursor:pointer;font-size:11px;font-weight:900;color:#10b981;text-transform:uppercase;">Detalle: deuda, compras pendientes, pagos y stock</summary><div style="margin-top:10px;" class="space-y-4">${legacy}</div></details>`;
+  };
+})();
+</script>
+
+<script id="tcAnalisisScript">
+(function(){
+  'use strict';
+  const esc = x => (window.Utils && Utils.escHtml) ? Utils.escHtml(String(x==null?'':x)) : String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const m$ = v => '$' + Utils.fmt(Math.round(Number(v)||0));
+  const n2d = n => { n=String(n); return new Date(+n.slice(0,4), +n.slice(4,6)-1, +n.slice(6,8), +n.slice(8,10)||0, +n.slice(10,12)||0); };
+  const fd = r => { const n = parseFechaNum(r.fechaISO||r.fecha||''); return n ? n2d(n) : null; };
+  const fmtD = d => d ? String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear() : '-';
+  const MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+  const PAL = ['#a78bfa','#60a5fa','#34d399','#fbbf24','#f472b6','#fb923c','#22d3ee'];
+  const card = (inner,col) => `<div style="padding:12px;border-radius:16px;background:var(--s-900,#0f172a);border:1px solid ${col||'#334155'}55;min-width:0;">${inner}</div>`;
+  const title = (t,col) => `<div style="font-size:10px;font-weight:900;color:${col||'#cbd5e1'};text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px;">${t}</div>`;
+  const kpi = (t,v,c,sub) => `<div style="padding:10px 12px;border-radius:14px;background:var(--s-900,#0f172a);border:1px solid ${c}44;min-width:0;"><div style="font-size:9px;font-weight:900;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;">${t}</div><div style="font-size:19px;font-weight:900;color:${c};font-family:monospace;margin-top:3px;white-space:nowrap;">${v}</div><div style="font-size:9px;font-weight:800;color:#64748b;margin-top:2px;">${sub||''}</div></div>`;
+  const hbar = (label, val, max, col, right) => `<div style="display:grid;grid-template-columns:minmax(80px,150px) 1fr auto;gap:8px;align-items:center;font-size:10px;"><span style="font-weight:800;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(label)}</span><div style="height:9px;border-radius:99px;background:#1e293b;overflow:hidden;"><div style="height:100%;width:${Math.max(val>0?2:0,val/max*100).toFixed(1)}%;background:${col};border-radius:99px;"></div></div><span style="font-family:monospace;font-weight:900;color:${col};white-space:nowrap;">${right}</span></div>`;
+
+  window.tcRenderAnalisis = function(){
+    const cont = document.getElementById('tcAnalisis');
+    const D = window._tcDatos;
+    if (!cont || !D) return;
+    const hoy = new Date();
+    const ops = [...D.compras.map(r=>({...r,_t:'COMPRA'})), ...D.egresos.map(r=>({...r,_t:'EGRESO'}))].map(r=>({...r,_f:fd(r)}));
+    if (!ops.length) { cont.innerHTML = '<div style="text-align:center;font-size:10px;font-weight:900;color:#64748b;text-transform:uppercase;padding:14px;">Sin operaciones con tarjeta en este período para analizar</div>'; return; }
+
+    const tot = ops.reduce((s,r)=>s+(r.total||0),0);
+    const pag = ops.reduce((s,r)=>s+(r.pagado||0),0);
+    const deu = ops.reduce((s,r)=>s+(r.credito||0),0);
+    const totC = D.compras.reduce((s,r)=>s+(r.total||0),0), totE = D.egresos.reduce((s,r)=>s+(r.total||0),0);
+    const pct = tot>0 ? pag/tot*100 : 0;
+    const ticket = tot/ops.length;
+    const fechas = ops.map(r=>r._f).filter(Boolean);
+    const fMin = fechas.reduce((m,f)=>!m||f<m?f:m,null);
+    const diasSpan = fMin ? Math.max(1, Math.ceil((hoy-fMin)/86400000)) : 1;
+    const ritmo30 = tot/diasSpan*30;
+
+    // ---- pagos (cuándo se fue pagando la tarjeta) ----
+    const idsC = new Set(D.compras.map(r=>String(r.idSheet||r.id||'').trim()).filter(Boolean));
+    const idsE = new Set(D.egresos.map(r=>String(r.idSheet||r.id||'').trim()).filter(Boolean));
+    const pagos = [];
+    (_sheetPagoCompras||[]).forEach(p => { const id=String(p.IDCOMPRAS||p.idCompra||'').trim(); if(id && idsC.has(id)) pagos.push({ f:fd({fecha:p.fecha||p.FECHA||p.fechaISO||''}), m:parseSheetNum(p.MONTO||p.monto||0) }); });
+    (_sheetPagoEgresos||[]).forEach(p => { const id=String(p.IDEGRESOS||p.idEgreso||p.ID_GASTOS||p.Id_Gastos||'').trim(); if(id && idsE.has(id)) pagos.push({ f:fd({fecha:p.fecha||p.FECHA||p.fechaISO||''}), m:parseSheetNum(p.MONTO||p.monto||0) }); });
+    const pagos30 = pagos.filter(p=>p.f && (hoy-p.f)<=30*86400000).reduce((s,p)=>s+p.m,0);
+    const semanasSaldar = pagos30>0 ? deu/(pagos30/4.3) : null;
+
+    // ---- gráfico mensual ----
+    const meses = [];
+    const kf = f => f.getFullYear()*100+f.getMonth();
+    const lastN = 7;
+    for (let i=lastN-1;i>=0;i--){ const d=new Date(hoy.getFullYear(), hoy.getMonth()-i, 1); meses.push({ k:kf(d), l:MESES[d.getMonth()], g:0, p:0, d:0 }); }
+    ops.forEach(r => { if(!r._f) return; const m=meses.find(x=>x.k===kf(r._f)); if(m){ m.g+=r.total||0; m.d+=r.credito||0; } });
+    pagos.forEach(p => { if(!p.f) return; const m=meses.find(x=>x.k===kf(p.f)); if(m) m.p+=p.m; });
+    const mMax = Math.max(1,...meses.map(m=>Math.max(m.g,m.p,m.d)));
+    const W=560,H=190,pl=8,pb=24,pt=10,bw=14,gap=4,grp=bw*3+gap*2,step=(W-pl*2)/meses.length;
+    const svg = meses.map((m,i)=>{
+      const x0 = pl+i*step+(step-grp)/2;
+      const bar=(v,c,j,lab)=>{ const h=Math.max(v>0?2:0,v/mMax*(H-pb-pt)); return `<rect x="${(x0+j*(bw+gap)).toFixed(1)}" y="${(H-pb-h).toFixed(1)}" width="${bw}" height="${h.toFixed(1)}" rx="3" fill="${c}"><title>${m.l} · ${lab}: ${m$(v)}</title></rect>`; };
+      return bar(m.g,'#a78bfa',0,'Gastado')+bar(m.p,'#34d399',1,'Pagado a la tarjeta')+bar(m.d,'#f87171',2,'Quedó a deber')+`<text x="${(pl+i*step+step/2).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10" font-weight="800" fill="#94a3b8">${m.l}</text>`;
+    }).join('');
+    const chartMes = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">${svg}</svg><div style="display:flex;gap:12px;flex-wrap:wrap;font-size:9px;font-weight:900;margin-top:4px;"><span style="color:#a78bfa;">■ Gastado con tarjeta</span><span style="color:#34d399;">■ Pagado a la tarjeta</span><span style="color:#f87171;">■ Quedó a deber</span></div>`;
+
+    // ---- antigüedad de la deuda ----
+    const B = [{l:'0 a 7 días',a:0,b:7,v:0,c:'#34d399'},{l:'8 a 30 días',a:8,b:30,v:0,c:'#fbbf24'},{l:'31 a 60 días',a:31,b:60,v:0,c:'#fb923c'},{l:'Más de 60 días',a:61,b:99999,v:0,c:'#f87171'}];
+    let ponder=0;
+    ops.forEach(r => { if(!(r.credito>0.5)||!r._f) return; const d=Math.floor((hoy-r._f)/86400000); const b=B.find(x=>d>=x.a&&d<=x.b)||B[3]; b.v+=r.credito; ponder+=d*r.credito; });
+    const edadProm = deu>0 ? ponder/deu : 0;
+    const bMax = Math.max(1,...B.map(b=>b.v));
+    const aging = `<div style="display:grid;gap:8px;">${B.map(b=>hbar(b.l,b.v,bMax,b.c,m$(b.v)+(deu>0?' · '+(b.v/deu*100).toFixed(0)+'%':''))).join('')}</div><div style="font-size:9px;font-weight:800;color:#64748b;margin-top:8px;">Antigüedad promedio de lo que debés: ${edadProm.toFixed(0)} día(s)</div>`;
+    const deudaVieja = B[2].v + B[3].v;
+
+    // ---- deuda por proveedor (dona) ----
+    const pm = {};
+    ops.forEach(r => { const k=String(r.concepto||'?').trim()||'?'; const o=pm[k]||(pm[k]={n:k,t:0,d:0,c:0}); o.t+=r.total||0; o.d+=r.credito||0; o.c++; });
+    const pArr = Object.values(pm);
+    const pDeu = pArr.filter(x=>x.d>0).sort((a,b)=>b.d-a.d);
+    const seg = pDeu.slice(0,6).map((x,i)=>({n:x.n,v:x.d,c:PAL[i]}));
+    const oth = pDeu.slice(6).reduce((s,x)=>s+x.d,0); if(oth>0) seg.push({n:'Otros',v:oth,c:'#64748b'});
+    let ac=0; const conic = seg.length ? seg.map(x=>{ const a=ac/deu*100; ac+=x.v; const b=ac/deu*100; return `${x.c} ${a.toFixed(2)}% ${b.toFixed(2)}%`; }).join(',') : '#1e293b 0 100%';
+    const ley = seg.map(x=>`<div style="display:flex;align-items:center;gap:6px;font-size:10px;font-weight:800;color:#cbd5e1;min-width:0;"><span style="width:10px;height:10px;border-radius:3px;background:${x.c};flex-shrink:0;"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">${esc(x.n)}</span><span style="color:#94a3b8;font-family:monospace;">${m$(x.v)}</span></div>`).join('');
+    const dona = `<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;"><div style="position:relative;width:128px;height:128px;flex-shrink:0;"><div style="width:100%;height:100%;border-radius:50%;background:conic-gradient(${conic});"></div><div style="position:absolute;inset:26px;border-radius:50%;background:var(--s-900,#0f172a);display:flex;flex-direction:column;align-items:center;justify-content:center;"><div style="font-size:8px;font-weight:900;color:#64748b;">DEBÉS</div><div style="font-size:12px;font-weight:900;color:#f87171;font-family:monospace;">${m$(deu)}</div></div></div><div style="display:grid;gap:5px;flex:1;min-width:140px;">${ley||'<div style="font-size:10px;color:#34d399;font-weight:800;">¡No debés nada con la tarjeta!</div>'}</div></div>`;
+
+    // ---- top gastado por proveedor ----
+    const pTop = pArr.sort((a,b)=>b.t-a.t).slice(0,7); const ptMax = Math.max(1,...pTop.map(x=>x.t));
+    const topProv = `<div style="display:grid;gap:7px;">${pTop.map(x=>hbar(x.n,x.t,ptMax,'#60a5fa',m$(x.t)+' · '+x.c+' op.')).join('')}</div>`;
+
+    // ---- top productos comprados con tarjeta ----
+    const prm = {};
+    D.compras.forEach(c => (c.items||[]).forEach(it => { const k=String(it.nombre||'').trim(); if(!k) return; const o=prm[k]||(prm[k]={n:k,t:0,q:0}); o.t+=parseFloat(it.pagoTotal??it.subtotal??0)||0; o.q+=parseFloat(it.cantidad)||0; }));
+    const prArr = Object.values(prm).sort((a,b)=>b.t-a.t).slice(0,7); const prMax = Math.max(1,...prArr.map(x=>x.t));
+    const topProd = prArr.length ? `<div style="display:grid;gap:7px;">${prArr.map(x=>hbar(x.n,x.t,prMax,'#fbbf24',m$(x.t)+' · '+Utils.fmt(x.q)+' u.')).join('')}</div>` : '<div style="font-size:10px;color:#64748b;font-weight:800;">Sin detalle de productos en este período.</div>';
+
+    // ---- compras vs egresos ----
+    const pc = tot>0 ? totC/tot*100 : 0;
+    const split = `<div style="height:16px;border-radius:99px;overflow:hidden;display:flex;background:#1e293b;"><div style="width:${pc.toFixed(1)}%;background:linear-gradient(90deg,#3b82f6,#2563eb);"></div><div style="width:${(100-pc).toFixed(1)}%;background:linear-gradient(90deg,#10b981,#059669);"></div></div><div style="display:flex;justify-content:space-between;margin-top:6px;font-size:10px;font-weight:900;"><span style="color:#60a5fa;">Compras ${m$(totC)} · ${pc.toFixed(0)}%</span><span style="color:#34d399;">Egresos ${m$(totE)} · ${(100-pc).toFixed(0)}%</span></div>
+      <div style="margin-top:12px;height:12px;border-radius:99px;overflow:hidden;display:flex;background:#1e293b;"><div style="width:${pct.toFixed(1)}%;background:linear-gradient(90deg,#10b981,#34d399);"></div><div style="width:${(100-pct).toFixed(1)}%;background:linear-gradient(90deg,#ef4444,#f87171);"></div></div><div style="display:flex;justify-content:space-between;margin-top:6px;font-size:10px;font-weight:900;"><span style="color:#34d399;">Pagado ${m$(pag)} · ${pct.toFixed(0)}%</span><span style="color:#f87171;">Pendiente ${m$(deu)} · ${(100-pct).toFixed(0)}%</span></div>`;
+
+    // ---- deudas más viejas ----
+    const viejas = ops.filter(r=>r.credito>0.5&&r._f).sort((a,b)=>a._f-b._f).slice(0,6);
+    const viejasHtml = viejas.length ? viejas.map(r=>{ const d=Math.floor((hoy-r._f)/86400000); const c=d>60?'#f87171':d>30?'#fb923c':d>7?'#fbbf24':'#34d399'; return `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #1e293b;"><span style="font-size:8px;font-weight:900;color:${r._t==='COMPRA'?'#60a5fa':'#34d399'};background:${r._t==='COMPRA'?'#3b82f6':'#10b981'}22;border-radius:99px;padding:2px 7px;">${r._t}</span><div style="flex:1;min-width:0;"><div style="font-size:11px;font-weight:800;color:#f1f5f9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.concepto||'?')}</div><div style="font-size:9px;font-weight:700;color:#64748b;">${fmtD(r._f)} · hace ${d} día(s)</div></div><div style="font-size:13px;font-weight:900;color:${c};font-family:monospace;">${m$(r.credito)}</div></div>`; }).join('') : '<div style="font-size:10px;color:#34d399;font-weight:800;">No hay deudas pendientes en este período.</div>';
+
+    // ---- insights ----
+    const ins = [];
+    if (deu>0) ins.push(['💳','#f87171','Deuda de la tarjeta',`Debés <b>${m$(deu)}</b> de ${m$(tot)} gastados (${pct.toFixed(0)}% ya pagado).`]);
+    if (deudaVieja>0) ins.push(['⏰','#fb923c','Deuda vieja',`<b>${m$(deudaVieja)}</b> tienen más de 30 días. Es lo primero que conviene saldar.`]);
+    if (pDeu[0]) ins.push(['🏪','#a78bfa','Dónde está la deuda',`<b>${esc(pDeu[0].n)}</b> concentra el ${(pDeu[0].d/deu*100).toFixed(0)}% de lo que debés (${m$(pDeu[0].d)}).`]);
+    if (semanasSaldar!==null && deu>0) ins.push(['🗓️','#38bdf8','A este ritmo',`Pagaste ${m$(pagos30)} en los últimos 30 días: saldás la deuda en unas <b>${Math.ceil(semanasSaldar)} semanas</b>.`]);
+    else if (deu>0) ins.push(['🗓️','#38bdf8','Sin pagos recientes',`No registraste pagos a la tarjeta en los últimos 30 días.`]);
+    ins.push(['📈','#60a5fa','Ritmo de gasto',`Con tarjeta gastás ~<b>${m$(ritmo30)}</b> cada 30 días (ticket promedio ${m$(ticket)}).`]);
+    const mayor = ops.slice().sort((a,b)=>b.total-a.total)[0];
+    if (mayor) ins.push(['🧾','#fbbf24','Operación más grande',`${esc(mayor.concepto||'?')}: <b>${m$(mayor.total)}</b>${mayor._f?' el '+fmtD(mayor._f):''}.`]);
+    const insHtml = ins.map(x=>`<div style="display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:12px;background:${x[1]}12;border:1px solid ${x[1]}33;"><div style="font-size:16px;line-height:1;">${x[0]}</div><div style="min-width:0;"><div style="font-size:9px;font-weight:900;color:${x[1]};text-transform:uppercase;">${x[2]}</div><div style="font-size:11px;color:#e2e8f0;font-weight:600;line-height:1.35;">${x[3]}</div></div></div>`).join('');
+
+    const kpis = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">
+      ${kpi('Gastado', m$(tot), '#a78bfa', ops.length+' operaciones')}
+      ${kpi('Pagado', m$(pag), '#34d399', pct.toFixed(0)+'% del total')}
+      ${kpi('Pendiente', m$(deu), deu>0?'#f87171':'#34d399', deu>0?'por pagar':'sin deuda')}
+      ${kpi('Ticket promedio', m$(ticket), '#60a5fa', 'por operación')}
+      ${kpi('Ritmo mensual', m$(ritmo30), '#fbbf24', 'gasto cada 30 días')}
+      ${kpi('Deuda > 30 días', m$(deudaVieja), deudaVieja>0?'#fb923c':'#34d399', 'prioridad de pago')}
+    </div>`;
+
+    cont.innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px;margin-top:6px;"><div style="height:1px;flex:1;background:#334155;"></div><div style="font-size:11px;font-weight:900;color:#a78bfa;text-transform:uppercase;letter-spacing:.08em;">📊 Análisis de la tarjeta</div><div style="height:1px;flex:1;background:#334155;"></div></div>
+      ${kpis}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;">
+        ${card(title('💡 Lo que tenés que saber','#fbbf24')+`<div style="display:grid;gap:8px;">${insHtml}</div>`,'#f59e0b')}
+        ${card(title('Mes a mes · gastado, pagado y deuda','#a78bfa')+chartMes,'#a78bfa')}
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+        ${card(title('Cuánto hace que debés','#fb923c')+aging,'#fb923c')}
+        ${card(title('¿A quién le debés?','#f87171')+dona,'#f87171')}
+        ${card(title('Compras vs egresos · pagado vs pendiente','#60a5fa')+split,'#60a5fa')}
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+        ${card(title('Dónde más gastás con tarjeta','#60a5fa')+topProv,'#60a5fa')}
+        ${card(title('Productos más comprados con tarjeta','#fbbf24')+topProd,'#fbbf24')}
+        ${card(title('Deudas más antiguas para pagar primero','#f87171')+viejasHtml,'#f87171')}
+      </div>`;
+  };
 })();
 </script>
 </body>
