@@ -27052,6 +27052,9 @@ function filtrarProductosCompra(query) {
         costoModificado: false,
         cantidad: qty,
         foto: productoPendienteCompra.foto || productoPendienteCompra.imagen || productoPendienteCompra.img || '',
+        tipoVenta: productoPendienteCompra.tipoVenta || '',
+        depto: productoPendienteCompra.depto || productoPendienteCompra.departamento || '',
+        categoria: productoPendienteCompra.categoria || '',
         itemId: Utils.genId()
     });
 
@@ -28700,7 +28703,12 @@ const _efectivoProductosSnapshot = Math.min(_efectivoSnapshot, _subtotalSnapshot
 const _creditoSnapshot = Math.max(0, _subtotalSnapshot - _efectivoProductosSnapshot);
 
 const productosPayload = _carritoSnapshot.map(c => {
-    const prod = _sheetProductos.find(p => p.id === c.id) || {};
+    const prod = _sheetProductos.find(p => String(p.id) === String(c.id))
+        || _sheetProductos.find(p => String(p.nombre||'').trim().toUpperCase() === String(c.nombre||'').trim().toUpperCase())
+        || {};
+    const _tv = prod.tipoVenta || c.tipoVenta || '';
+    const _dp = prod.depto || prod.departamento || c.depto || '';
+    const _ct = prod.categoria || c.categoria || '';
     const esFlete = esItemFleteCompra(c);
     // costo sin flete = el que quedó en el carrito (no se vuelve a deducir del inventario, que ya trae flete de compras anteriores)
     const costoOriginal = (parseFloat(c.costo) > 0) ? c.costo : (_costoBaseProveedor(prod) || 0);
@@ -28722,9 +28730,9 @@ const productosPayload = _carritoSnapshot.map(c => {
     return {
         nombre:       c.nombre,
         cantidad:     c.cantidad,
-        tipoVenta:    esFlete ? 'UNIDAD' : (prod.tipoVenta || ''),
-        departamento: esFlete ? 'FLETE' : (prod.depto || prod.departamento || ''),
-        categoria:    esFlete ? 'FLETE' : (prod.categoria || ''),
+        tipoVenta:    esFlete ? 'UNIDAD' : _tv,
+        departamento: esFlete ? 'FLETE' : _dp,
+        categoria:    esFlete ? 'FLETE' : _ct,
         estado:       estadoItem,
         id:           c.id,
         vencimiento:  esFlete ? '' : _vencParaSheet(c.vencimiento || ''),
