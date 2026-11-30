@@ -7426,7 +7426,7 @@ function calcularResumenGeneral() {
         if (cumpleFiltro(n.fechaISO, n.estado)) {
             const _cliIng = String(n.cliente || n.proveedor || '').trim().toUpperCase();
             const _subIng = String(n.subcategoria || n.SUBCATEGORIA || '').trim();
-            if (_clientesExcluidosNeg.includes(_cliIng) && _subIng) return;
+            if (_ingNegExcluido(n)) return;
             totales.ingresosNegocio += parseFloat(n.pagoTotal || n.total) || 0;
         }
     });
@@ -12930,7 +12930,7 @@ if (indicator) indicator.classList.remove('hidden');
                         const cl = String(r.cliente||r.proveedor||'').trim().toUpperCase();
                         const sub = String(r.subcategoria||r.SUBCATEGORIA||'').trim();
                         // Excluir solo si tiene subcategoría (ya se cuenta en las tablas de BLOQUE); si no tiene subcategoría, sí se incluye
-                        if (_negExclEP.includes(cl) && sub) return s;
+                        if (arr === window._sheetIngresosNegocio ? _ingNegExcluido(r) : (_negExclEP.includes(cl) && sub)) return s;
                         const uid = r.idSheet||r.id||'';
                         if (uid && vis.has(uid)) return s;
                         if (uid) vis.add(uid);
@@ -13787,7 +13787,7 @@ if (indicator) indicator.classList.remove('hidden');
                     if (!enRango(parseFechaNum(r.fechaISO||r.fecha||''))) return s;
                     const _cliN = String(r.cliente||r.proveedor||'').trim().toUpperCase();
                     const _subN = String(r.subcategoria||r.SUBCATEGORIA||'').trim();
-                    if (_negExcluidos.includes(_cliN) && _subN) return s;
+                    if (arr === window._sheetIngresosNegocio ? _ingNegExcluido(r) : (_negExcluidos.includes(_cliN) && _subN)) return s;
                     const uid = r.idSheet || r.id || '';
                     if (uid && vistos.has(uid)) return s;
                     if (uid) vistos.add(uid);
@@ -25601,6 +25601,12 @@ document.getElementById("modalNuevoProducto").classList.add("hidden");
             if ((cl==='LEO'||cl==='SILVIA') && sc==='INTERNET') return 'BLOQUE 2';
             if (cl==='HUGO' && sc==='BOLETOS') return 'BLOQUE 2';
             return sub;
+        }
+        // Exclusión de INGRESOS NEGOCIO en Estadísticas Negocio: LEO/SILVIA+INTERNET, HUGO+BOLETOS
+        function _ingNegExcluido(r) {
+            const cl = String(r.cliente||r.proveedor||'').trim().toUpperCase();
+            const sc = String(r.supercategoria||r['SUPER CATEGORIA']||r['SUPERCATEGORIA']||'').trim().toUpperCase();
+            return ((cl==='LEO'||cl==='SILVIA') && sc==='INTERNET') || (cl==='HUGO' && sc==='BOLETOS');
         }
         function _normIngNegBloque2() {
             try { (window._sheetIngresosNegocio||[]).forEach(r => {
