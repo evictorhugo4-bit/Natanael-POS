@@ -25955,12 +25955,22 @@ document.getElementById("modalNuevoProducto").classList.add("hidden");
             'AJENO': 'BLOQUE 4'
         };
 
+        // Ingresos: GANANCIAS (TOTALES / EN EFECTIVO / A CREDITO) → BLOQUE 1; COMIDA FAMILIAR solo aplica a egresos
+        function _bloqueParaSupercat(supercatVal, esIngreso) {
+            const key = (supercatVal || '').toUpperCase().trim();
+            if (esIngreso) {
+                if (/^GANANCIAS?(\s|$)/.test(key)) return 'BLOQUE 1';
+                if (key === 'COMIDA FAMILIAR') return '';
+            }
+            return _supercat_bloque_map[key] || '';
+        }
+        function _esIngresoActual() {
+            try { return ((typeof ingEgrTipo !== 'undefined' ? ingEgrTipo : window.ingEgrTipo) || 'ingreso') === 'ingreso'; } catch (e) { return true; }
+        }
         function _autoFillBloque(supercatVal, subcatInputId) {
             const subcatInput = document.getElementById(subcatInputId);
             if (!subcatInput) return;
-            const key = (supercatVal || '').toUpperCase().trim();
-            const bloque = _supercat_bloque_map[key] || '';
-            subcatInput.value = bloque;
+            subcatInput.value = _bloqueParaSupercat(supercatVal, subcatInputId === 'inputIngEgrSubcategoria' ? _esIngresoActual() : false);
         }
 
         function selSupercatIngEgr(val) {
@@ -44499,8 +44509,8 @@ window.spToggleColumnas = function () {
 (function () {
     function aplicar() {
         var sc = document.getElementById('inputIngEgrProveedor'), sub = document.getElementById('inputIngEgrSubcategoria');
-        if (!sc || !sub || typeof _supercat_bloque_map === 'undefined') return;
-        var b = _supercat_bloque_map[String(sc.value || '').toUpperCase().trim()];
+        if (!sc || !sub || typeof _bloqueParaSupercat === 'undefined') return;
+        var b = _bloqueParaSupercat(sc.value, _esIngresoActual());
         if (b) sub.value = b;
     }
     document.addEventListener('input', function (e) { if (e.target && e.target.id === 'inputIngEgrProveedor') aplicar(); }, true);
