@@ -8033,8 +8033,8 @@ _sheetEgresosNegocio.forEach(e => {
                 }
             }
         }
-        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbzjjwXxkrm0-xapiDWZ_o5nnsoVxrZmtFBPr-h0uZOFS41FnnmeYCgP6ljwMBD3gXBC/exec';
-        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbzjjwXxkrm0-xapiDWZ_o5nnsoVxrZmtFBPr-h0uZOFS41FnnmeYCgP6ljwMBD3gXBC/exec';
+        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbw5Wz55Ye4wxFuvrC-CQgfEqFhqRq2dAv1WAVRMfMI1ih5Ui7gmJdCtUaE_bWvs6PAx/exec';
+        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbw5Wz55Ye4wxFuvrC-CQgfEqFhqRq2dAv1WAVRMfMI1ih5Ui7gmJdCtUaE_bWvs6PAx/exec';
         // ↗↗ COLA DE ENV?OS PENDIENTES ↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗
         // Cuando no hay internet, los POSTs se guardan en NDB.
         // Al recuperar conexión se reenvían automáticamente.
@@ -21060,9 +21060,13 @@ if (indicator) indicator.classList.remove('hidden');
             try {
                 const raw = String((v && (v.fecha || v.fechaISO)) || '').trim();
                 let d = null;
-                const m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ ,T]+(\d{1,2}):(\d{2}))?/);
+                const m = raw.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})(?:[ ,T]+(\d{1,2}):(\d{2}))?/);
                 if (m) d = new Date(+m[3], +m[2]-1, +m[1], +(m[4]||0), +(m[5]||0), 0);
                 else if (v && v.fechaISO) d = new Date(v.fechaISO);
+                if ((!d || isNaN(d.getTime())) && typeof parseFechaNum === 'function') {
+                    const n = String(parseFechaNum(raw) || '');
+                    if (n.length >= 8) d = new Date(+n.slice(0,4), +n.slice(4,6)-1, +n.slice(6,8), +n.slice(8,10)||0, +n.slice(10,12)||0, 0);
+                }
                 if (!d || isNaN(d.getTime())) return '';
                 const p2 = n => String(n).padStart(2,'0');
                 return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+'T'+p2(d.getHours())+':'+p2(d.getMinutes());
@@ -28722,6 +28726,8 @@ const productosPayload = _carritoSnapshot.map(c => {
         departamento: esFlete ? 'FLETE' : (prod.depto || prod.departamento || ''),
         categoria:    esFlete ? 'FLETE' : (prod.categoria || ''),
         estado:       estadoItem,
+        id:           c.id,
+        vencimiento:  esFlete ? '' : _vencParaSheet(c.vencimiento || ''),
         precioCosto:  costoFinal,
         precioVenta:  c.ventaModificada ? c.venta : (prod.precio || c.venta || 0),
         flete:        fleteLinea,
