@@ -5801,7 +5801,7 @@ Agregar
         };
         window.diagnostico2 = function(nom) {
             const nombreUp = (nom||'').toUpperCase();
-            const todas = [...historial, ...(_sheetVentas||[]).filter(v=>!historial.some(h=>h.id===v.id))];
+            const todas = (function(){ const _ids = new Set(historial.map(h=>h.id)); return [...historial, ...(_sheetVentas||[]).filter(v=>!_ids.has(v.id))]; })();
             /*dbg*/0&&console.log('Buscando', nombreUp, 'en', todas.length, 'ventas...');
             todas.forEach((v,i) => {
                 const tiene = (v.items||[]).some(it => String(it.nombre||'').toUpperCase().includes(nombreUp));
@@ -5890,6 +5890,12 @@ Agregar
                 // ============================================================
         // M───────────────────────────────────────────────DULO UTILS ↗ Helpers de uso general
         // ============================================================
+        const _NF_AR_0 = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+        const _NF_AR_2 = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const _DTF_AR_DM = new Intl.DateTimeFormat('es-AR', { day:'2-digit', month:'2-digit' });
+        // Igual que toLocaleDateString: con fecha inválida devuelve 'Invalid Date' en vez de lanzar error
+        const _fmtDM_AR = d => isNaN(d.getTime()) ? 'Invalid Date' : _DTF_AR_DM.format(d);
+        const _DTF_AR_CAJA = new Intl.DateTimeFormat('es-AR', { day:'2-digit', month:'2-digit', year:'2-digit', hour:'2-digit', minute:'2-digit' });
         const Utils = {
             // Escapa texto para evitar XSS al insertar en innerHTML
             escHtml(str) {
@@ -5902,10 +5908,8 @@ Agregar
             fmt(n) {
                 const num = Number(n) || 0;
                 const tieneCentavos = Math.abs(num - Math.round(num)) > 0.0001;
-                return num.toLocaleString('es-AR', {
-                    minimumFractionDigits: tieneCentavos ? 2 : 0,
-                    maximumFractionDigits: 2
-                });
+                // Formateadores creados UNA sola vez (antes se creaba uno nuevo en cada llamada)
+                return (tieneCentavos ? _NF_AR_2 : _NF_AR_0).format(num);
             },
             genId() { return Date.now() + Math.floor(Math.random() * 1000); }
         };
@@ -8029,8 +8033,8 @@ _sheetEgresosNegocio.forEach(e => {
                 }
             }
         }
-        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbxYUG5cdzAbZ8pKWbtyK7a9TzK9kTECdJoPS2bxYHo2RU7HyFKqVC4ax7lnmfs9XIhM/exec';
-        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbxYUG5cdzAbZ8pKWbtyK7a9TzK9kTECdJoPS2bxYHo2RU7HyFKqVC4ax7lnmfs9XIhM/exec';
+        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbzjjwXxkrm0-xapiDWZ_o5nnsoVxrZmtFBPr-h0uZOFS41FnnmeYCgP6ljwMBD3gXBC/exec';
+        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbzjjwXxkrm0-xapiDWZ_o5nnsoVxrZmtFBPr-h0uZOFS41FnnmeYCgP6ljwMBD3gXBC/exec';
         // ↗↗ COLA DE ENV?OS PENDIENTES ↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗
         // Cuando no hay internet, los POSTs se guardan en NDB.
         // Al recuperar conexión se reenvían automáticamente.
@@ -8903,7 +8907,7 @@ _sheetEgresosNegocio.forEach(e => {
         window.diagnostico2 = function(nombreProd) {
             const nom = (nombreProd || '').toUpperCase();
             /*dbg*/0&&console.log('=== VENTAS que contienen:', nom, '===');
-            const todas = [...historial, ...(_sheetVentas||[]).filter(v=>!historial.some(h=>h.id===v.id))];
+            const todas = (function(){ const _ids = new Set(historial.map(h=>h.id)); return [...historial, ...(_sheetVentas||[]).filter(v=>!_ids.has(v.id))]; })();
             todas.forEach((v,i) => {
                 const tiene = (v.items||[]).some(it => String(it.nombre||'').toUpperCase().includes(nom));
                 if (tiene) {
@@ -8953,7 +8957,17 @@ _sheetEgresosNegocio.forEach(e => {
                 // Refrescar tabla de estadísticas si está visible
                 const vistaEst = document.getElementById('vistaEstadisticas');
                 if (vistaEst && !vistaEst.classList.contains('hidden')) {
-                    renderStockProveedor();
+                    // Solo redibujar si cambiaron los datos (o pasó 1 min): antes se redibujaba entero cada 8 s
+                    const _sig = [
+                        _sheetProductos.length, _sheetVentas.length, _sheetCompras.length,
+                        (_sheetVentas[_sheetVentas.length-1]||{}).id, (_sheetCompras[_sheetCompras.length-1]||{}).id,
+                        _sheetProductos.reduce((a,p)=>a+(parseFloat(p.stockCalculado)||0)+(parseFloat(p.costo)||0)+(parseFloat(p.stock)||0),0).toFixed(2)
+                    ].join('|');
+                    const _ahoraSig = Date.now();
+                    if (_sig !== window._sigStockProv || (_ahoraSig - (window._tsStockProv||0)) > 60000) {
+                        window._sigStockProv = _sig; window._tsStockProv = _ahoraSig;
+                        renderStockProveedor();
+                    }
                 }
             } catch(e) { /* silencioso */ }
             finally { _syncSilenciosoEnCurso = false; }
@@ -10300,7 +10314,7 @@ if (indicator) indicator.classList.remove('hidden');
             let totalVentas = 0, totalGanancias = 0, cantTx = 0, casaErazoRecupHoy = 0;
             let totalVentasEf = 0, totalVentasCr = 0;
             const _ids = new Set();
-            const _todasHoy = [...historial, ...(_sheetVentas||[]).filter(v=>!historial.some(h=>h.id===v.id))];
+            const _todasHoy = (function(){ const _ids = new Set(historial.map(h=>h.id)); return [...historial, ...(_sheetVentas||[]).filter(v=>!_ids.has(v.id))]; })();
 
             _todasHoy.forEach(v => {
                 const fn = parseFechaNum(v.fechaISO||v.fecha||'');
@@ -10438,7 +10452,7 @@ if (indicator) indicator.classList.remove('hidden');
             const hace7 = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()-6);
             const n7 = parseFechaNum(hace7.getFullYear()+'-'+String(hace7.getMonth()+1).padStart(2,'0')+'-'+String(hace7.getDate()).padStart(2,'0')+'T00:00:00');
 
-            const todasVentas = [...(historial||[]), ...(_sheetVentas||[]).filter(v=>!(historial||[]).some(h=>h.id===v.id))];
+            const todasVentas = (function(){ const _ids = new Set((historial||[]).map(h=>h.id)); return [...(historial||[]), ...(_sheetVentas||[]).filter(v=>!_ids.has(v.id))]; })();
             const ventasAgg = {}; // últimos 7 días: cantidad + ganancia por producto
 
             todasVentas.forEach(v => {
@@ -10572,7 +10586,7 @@ if (indicator) indicator.classList.remove('hidden');
             dias.forEach(d => { const k = keyDia(d); ganPorDia[k] = 0; casaErazoPorDia[k] = 0; comidaPorDia[k] = 0; });
 
             const idsVistos = new Set();
-            const todasLasVentas = [...(_sheetVentas || []), ...(historial || []).filter(h => !(_sheetVentas||[]).some(v => v.id === h.id))];
+            const todasLasVentas = (function(){ const _ids = new Set((_sheetVentas||[]).map(v=>v.id)); return [...(_sheetVentas || []), ...(historial || []).filter(h => !_ids.has(h.id))]; })();
 
             todasLasVentas.forEach(v => {
                 const fn = parseFechaNum(v.fechaISO || v.fecha || '');
@@ -11166,7 +11180,7 @@ if (indicator) indicator.classList.remove('hidden');
             // ↗↗ Chart 1: Ventas por día ↗↗
             const porDia = {};
             filtradas.forEach(r => {
-                const dia = r.fechaISO ? new Date(r.fechaISO).toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit'}) : r.fecha.substring(0,5);
+                const dia = r.fechaISO ? _fmtDM_AR(new Date(r.fechaISO)) : r.fecha.substring(0,5);
                 porDia[dia] = (porDia[dia] || 0) + (parseFloat(r.precio) * parseFloat(r.cantidad) || 0);
             });
             const diasKeys = Object.keys(porDia).sort();
@@ -11222,7 +11236,7 @@ if (indicator) indicator.classList.remove('hidden');
             // ↗↗ Chart 5: Ventas vs Ganancias por día (línea) ↗↗
             const ganDia = {};
             filtradas.forEach(r => {
-                const dia = r.fechaISO ? new Date(r.fechaISO).toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit'}) : r.fecha.substring(0,5);
+                const dia = r.fechaISO ? _fmtDM_AR(new Date(r.fechaISO)) : r.fecha.substring(0,5);
                 ganDia[dia] = (ganDia[dia] || 0) + (parseFloat(r.ganancia) || ((parseFloat(r.precio) - parseFloat(r.costo)) * parseFloat(r.cantidad)) || 0);
             });
             statsChart('chartVentasGanancias', 'line', diasKeys, [
@@ -12258,10 +12272,10 @@ if (indicator) indicator.classList.remove('hidden');
                     <td style="padding:10px 12px;text-align:right;font-size:12px;font-weight:900;color:${seColor};">${Utils.fmt(catSE)}</td>
                 </tr>
                 <!-- FILAS PRODUCTOS DE LA CATEGORÍA -->
-                ${prods.map((p,i) => {
-                    const row = prodRows.split('</tr>')[i];
+                ${(function(){ const _filasProd = prodRows.split('</tr>'); return prods.map((p,i) => {
+                    const row = _filasProd[i];
                     return (row ? row + '</tr>' : '').replace('<tr ', `<tr class="catrows_${catId}" style="display:${isOpen?'':'none'};" `);
-                }).join('')}`;
+                }).join(''); })()}`;
             });
 
             tbody.innerHTML = rowsHtml;
@@ -20246,12 +20260,22 @@ if (indicator) indicator.classList.remove('hidden');
             return false;
         }
 
+        // Índice nombre -> producto (se reconstruye si cambió la lista o pasó >1,5 s); conserva el MISMO resultado que la búsqueda lineal (gana el primero)
+        let _idxFotoProd = null, _idxFotoRef = null, _idxFotoLen = -1, _idxFotoTs = 0;
         function obtenerFotoProductoPorNombre(nombreProducto) {
             const nombre = String(nombreProducto || '').trim().toUpperCase();
             if (!nombre) return '';
-            const prod = (_sheetProductos || []).find(function(p) {
-                return String(p.nombre || p.NOMBRE || '').trim().toUpperCase() === nombre;
-            });
+            const lista = _sheetProductos || [];
+            const ahora = Date.now();
+            if (!_idxFotoProd || _idxFotoRef !== lista || _idxFotoLen !== lista.length || (ahora - _idxFotoTs) > 1500) {
+                _idxFotoProd = new Map();
+                for (let i = 0; i < lista.length; i++) {
+                    const k = String(lista[i].nombre || lista[i].NOMBRE || '').trim().toUpperCase();
+                    if (!_idxFotoProd.has(k)) _idxFotoProd.set(k, lista[i]);
+                }
+                _idxFotoRef = lista; _idxFotoLen = lista.length; _idxFotoTs = ahora;
+            }
+            const prod = _idxFotoProd.get(nombre);
             return prod ? (prod.foto || prod.imagen || prod.fotoProducto || prod.IMAGEN || '') : '';
         }
 
@@ -21853,7 +21877,7 @@ function recalcularTodosLosStocks() {
         ? ventasParaCalculo()
         : [
             ...historial,
-            ...(_sheetVentas || []).filter(v => !historial.some(h => h.id === v.id))
+            ...(function(){ const _ids = new Set(historial.map(h => h.id)); return (_sheetVentas || []).filter(v => !_ids.has(v.id)); })()
         ];
     todasVentas.forEach(v => {
         const fnum = parseFechaStockNum(v.fechaISO || v.fecha || '');
@@ -22926,7 +22950,7 @@ _normalizarPagoVentas();
     // 1ï¸↗£ VENTAS CON DEUDA (sheet + locales)
     const todasVentas = [
         ...(typeof historial !== 'undefined' ? historial : []),
-        ...(_sheetVentas || []).filter(v => !(typeof historial !== 'undefined' ? historial : []).some(h => h.id === v.id))
+        ...(function(){ const _ids = new Set((typeof historial !== 'undefined' ? historial : []).map(h => h.id)); return (_sheetVentas || []).filter(v => !_ids.has(v.id)); })()
     ];
     todasVentas.forEach(v => {
         const vId = String(v.idCliente || '').trim();
@@ -32170,7 +32194,7 @@ function obtenerDetalleCaja() {
         if (!f) return '-';
         const d = new Date(f);
         if (isNaN(d.getTime())) return String(f);
-        return d.toLocaleString('es-AR', { day:'2-digit', month:'2-digit', year:'2-digit', hour:'2-digit', minute:'2-digit' });
+        return _DTF_AR_CAJA.format(d);
     };
     const tsFechaCajaOp = f => {
         const d = new Date(f || '');
