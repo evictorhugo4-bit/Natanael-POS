@@ -26928,8 +26928,15 @@ proveedores.map(p => `<option value="${p}">${p}</option>`).join("");
 function filtrarProductosCompra(query) {
             if (typeof _asegurarInventarioCacheCompleto === 'function') _asegurarInventarioCacheCompleto();
             const container = document.getElementById('listaProductosCatalogoCompra');
-            const filtrados = _sheetProductos.map((p,i) => ({...p,_idx:i}))
-                .filter(p => p.nombre.toLowerCase().includes(query.toLowerCase()));
+            const _q = String(query || '').toLowerCase();
+            const _todos = [];
+            for (let i = 0; i < _sheetProductos.length; i++) {
+                const _p = _sheetProductos[i];
+                if (String(_p.nombre || '').toLowerCase().includes(_q)) _todos.push({ p: _p, _idx: i });
+            }
+            const _LIM = 60;
+            const filtrados = _todos.slice(0, _LIM).map(x => Object.assign({}, x.p, { _idx: x._idx }));
+            const _masTxt = _todos.length > _LIM ? `<div class="text-center text-[10px] text-slate-500 font-bold uppercase py-3">Mostrando ${_LIM} de ${_todos.length} — escribí más letras para filtrar</div>` : '';
             if (filtrados.length === 0) {
     container.innerHTML = `
         <div class="text-center py-4">
@@ -26950,7 +26957,7 @@ function filtrarProductosCompra(query) {
                 const initials = p.nombre.split(' ').slice(0,2).map(w=>w[0]).join('').toUpperCase();
                 const color = colors[p.nombre.charCodeAt(0) % colors.length];
                 const thumb = p.foto
-                    ? `<img src="${driveUrl(p.foto)}" class="w-10 h-10 object-contain rounded-lg shrink-0" alt="">`
+                    ? `<img src="${driveUrl(p.foto)}" loading="lazy" decoding="async" class="w-10 h-10 object-contain rounded-lg shrink-0" alt="">`
                     : `<div class="w-10 h-10 rounded-lg flex items-center justify-center text-xs font-black shrink-0" style="background:${color}22;color:${color};border:1.5px solid ${color}44">${initials}</div>`;
                 return `<button onclick="seleccionarProductoCompra(${p._idx})"
                     class="flex items-center gap-3 p-3 bg-slate-900 border border-slate-700 rounded-xl hover:border-emerald-500 w-full text-left transition-colors">
@@ -26961,7 +26968,7 @@ function filtrarProductosCompra(query) {
                     </div>
                     <span class="font-mono font-black text-slate-400 shrink-0">$${Utils.fmt(p.costo||0)}</span>
                 </button>`;
-            }).join('');
+            }).join('') + _masTxt;
         }
 
 
