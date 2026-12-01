@@ -23405,6 +23405,25 @@ _normalizarPagoVentas();
                 return totalCredito + Math.max(0, montoPrest - pagadoPrest);
             };
 
+            // Venta más antigua con saldo pendiente de cada cliente
+            const _antiguaDeCliente = c => {
+                let best = null, bestN = Infinity;
+                _ventasDeCliente(c).forEach(v => {
+                    const credito = parseFloat(v.deuda || 0);
+                    if (credito <= 0) return;
+                    const idVenta = String(v.idVenta || v.IDVENTAS || v.id || '').trim();
+                    if (credito - (_pagosPorVenta.get(idVenta) || 0) <= 0.5) return;
+                    const n = Number(parseFechaNum(v.fecha || v.fechaISO || '')) || 0;
+                    if (n > 0 && n < bestN) { bestN = n; best = v; }
+                });
+                if (!best) return '';
+                const t = String(bestN);
+                const y = +t.slice(0,4), mo = +t.slice(4,6), d = +t.slice(6,8);
+                const dias = Math.max(0, Math.floor((Date.now() - new Date(y, mo - 1, d).getTime()) / 86400000));
+                const col = dias >= 30 ? '#f87171' : (dias >= 15 ? '#fbbf24' : '#94a3b8');
+                return '<span style="display:inline-block;margin-top:4px;padding:2px 8px;border-radius:8px;background:rgba(15,23,42,.6);border:1px solid ' + col + '55;color:' + col + ';font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.04em;">🕒 Debe desde ' + String(d).padStart(2,'0') + '/' + String(mo).padStart(2,'0') + '/' + y + ' · ' + (dias === 0 ? 'hoy' : 'hace ' + dias + ' día' + (dias !== 1 ? 's' : '')) + '</span>';
+            };
+
             // ↗↗ Calcular deuda una sola vez por cliente ↗↗
             const _deudaMap = new Map();
             datos.forEach(c => _deudaMap.set(c.id, _deudaRapida(c)));
@@ -23466,6 +23485,7 @@ _normalizarPagoVentas();
                             ${c.celular && c.direccion ? ' · ' : ''}
                             ${c.direccion ? '?? ' + Utils.escHtml(c.direccion) : ''}
                         </p>
+                        ${deudaReal > 0 ? _antiguaDeCliente(c) : ''}
                     </div>
                     <div class="text-right shrink-0" style="min-width:132px;">
                         ${deudaReal > 0
