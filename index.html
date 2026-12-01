@@ -23410,15 +23410,21 @@ _normalizarPagoVentas();
             };
 
             // Venta más antigua con saldo pendiente de cada cliente
+            const _numFechaRobusta = o => {
+                const cand = [o.fechaISO, o.fecha, o.FECHA, o.fechaVenta, o.fechaOriginal, o['FECHA ORIGINAL']];
+                for (const x of cand) { if (!x) continue; const n = Number(parseFechaNum(x)) || 0; if (n > 19000000000000 - 1 && n > 0) return n; if (n > 0) return n; }
+                return 0;
+            };
             const _antiguaDeCliente = c => {
-                let best = null, bestN = Infinity;
+                let best = null, bestN = Infinity, sinFecha = false;
                 _ventasDeCliente(c).forEach(v => {
                     const credito = parseFloat(v.deuda || 0);
                     if (credito <= 0) return;
                     const idVenta = String(v.idVenta || v.IDVENTAS || v.id || '').trim();
                     if (credito - (_pagosPorVenta.get(idVenta) || 0) <= 0.5) return;
-                    const n = Number(parseFechaNum(v.fecha || v.fechaISO || '')) || 0;
+                    const n = _numFechaRobusta(v);
                     if (n > 0 && n < bestN) { bestN = n; best = v; }
+                    else if (n === 0) sinFecha = true;
                 });
                 // Préstamos (Ingresos Negocio) con saldo: se descuenta lo pagado a cada uno por su ID;
                 // los pagos sin ID de préstamo se aplican de la más vieja a la más nueva.
@@ -23434,7 +23440,7 @@ _normalizarPagoVentas();
                         if (!(monto > 0)) return;
                         const key = String(e.idSheet || (e.fechaISO + '|' + e.credito));
                         if (visto.has(key)) return; visto.add(key);
-                        prest.push({ e, id: String(e.idSheet || '').trim(), monto, n: Number(parseFechaNum(e.fecha || e.fechaISO || '')) || 0 });
+                        prest.push({ e, id: String(e.idSheet || '').trim(), monto, n: _numFechaRobusta(e) });
                     });
                     if (prest.length) {
                         const porId = new Map(); let suelto = 0;
@@ -23451,12 +23457,25 @@ _normalizarPagoVentas();
                             let rest = x.monto - (x.pag || 0);
                             if (rest > 0.5 && suelto > 0) { const u = Math.min(suelto, rest); rest -= u; suelto -= u; }
                             if (rest <= 0.5) continue;
-                            if (x.n > 0 && x.n < bestN) { bestN = x.n; best = x.e; }
+                            if (x.n > 0 && x.n < bestN) { bestN = x.n; best = x.e; } else if (x.n === 0) sinFecha = true;
                             break;
+                        }
+                        if (!best) {
+                            // misma cuenta que usa el total de deuda: pagos del cliente aplicados de la más vieja a la más nueva
+                            let tot = (_sheetPagoIngNeg || []).filter(pg => {
+                                const pIdCl = String(pg.IDCLIENTE || pg.idCliente || '').trim();
+                                if (pIdCl) return pIdCl === idCl;
+                                return ids.has(String(pg.IDINGRESOSNEGOCIO || '').trim());
+                            }).reduce((t, pg) => t + (parseFloat(pg.MONTO) || 0), 0);
+                            for (const x of prest) {
+                                if (tot >= x.monto - 0.5) { tot -= x.monto; continue; }
+                                if (x.n > 0 && x.n < bestN) { bestN = x.n; best = x.e; } else if (x.n === 0) sinFecha = true;
+                                break;
+                            }
                         }
                     }
                 } catch (e) {}
-                if (!best) return '';
+                if (!best) return sinFecha ? '<span style="display:inline-block;margin-top:4px;padding:2px 8px;border-radius:8px;background:rgba(15,23,42,.6);border:1px solid #64748b55;color:#94a3b8;font-size:9px;font-weight:900;text-transform:uppercase;">🕒 Debe (sin fecha registrada)</span>' : '';
                 const t = String(bestN);
                 const y = +t.slice(0,4), mo = +t.slice(4,6), d = +t.slice(6,8);
                 const hh = t.slice(8,10) || '00', mi = t.slice(10,12) || '00', ss = t.slice(12,14) || '00';
