@@ -23416,7 +23416,8 @@ _normalizarPagoVentas();
                     const n = Number(parseFechaNum(v.fecha || v.fechaISO || '')) || 0;
                     if (n > 0 && n < bestN) { bestN = n; best = v; }
                 });
-                // Préstamos (Ingresos Negocio) con saldo: los pagos se aplican de la más vieja a la más nueva
+                // Préstamos (Ingresos Negocio) con saldo: se descuenta lo pagado a cada uno por su ID;
+                // los pagos sin ID de préstamo se aplican de la más vieja a la más nueva.
                 try {
                     const idCl  = String(c.idSheet || c.id || '').trim();
                     const nomCl = String(c.nombre  || '').trim().toUpperCase();
@@ -23429,18 +23430,23 @@ _normalizarPagoVentas();
                         if (!(monto > 0)) return;
                         const key = String(e.idSheet || (e.fechaISO + '|' + e.credito));
                         if (visto.has(key)) return; visto.add(key);
-                        prest.push({ e, monto, n: Number(parseFechaNum(e.fecha || e.fechaISO || '')) || 0 });
+                        prest.push({ e, id: String(e.idSheet || '').trim(), monto, n: Number(parseFechaNum(e.fecha || e.fechaISO || '')) || 0 });
                     });
                     if (prest.length) {
-                        const ids = new Set(prest.map(x => String(x.e.idSheet || '').trim()).filter(Boolean));
-                        let pagado = (_sheetPagoIngNeg || []).filter(pg => {
+                        const porId = new Map(); let suelto = 0;
+                        prest.forEach(x => { if (x.id) porId.set(x.id, x); });
+                        (_sheetPagoIngNeg || []).forEach(pg => {
+                            const m = parseFloat(pg.MONTO) || 0;
+                            const pIdI = String(pg.IDINGRESOSNEGOCIO || '').trim();
                             const pIdCl = String(pg.IDCLIENTE || pg.idCliente || '').trim();
-                            if (pIdCl) return pIdCl === idCl;
-                            return ids.has(String(pg.IDINGRESOSNEGOCIO || '').trim());
-                        }).reduce((t, pg) => t + (parseFloat(pg.MONTO) || 0), 0);
+                            if (pIdI && porId.has(pIdI)) porId.get(pIdI).pag = (porId.get(pIdI).pag || 0) + m;
+                            else if (pIdCl && pIdCl === idCl) suelto += m;
+                        });
                         prest.sort((x, y) => x.n - y.n);
                         for (const x of prest) {
-                            if (pagado >= x.monto - 0.5) { pagado -= x.monto; continue; }
+                            let rest = x.monto - (x.pag || 0);
+                            if (rest > 0.5 && suelto > 0) { const u = Math.min(suelto, rest); rest -= u; suelto -= u; }
+                            if (rest <= 0.5) continue;
                             if (x.n > 0 && x.n < bestN) { bestN = x.n; best = x.e; }
                             break;
                         }
@@ -23449,9 +23455,10 @@ _normalizarPagoVentas();
                 if (!best) return '';
                 const t = String(bestN);
                 const y = +t.slice(0,4), mo = +t.slice(4,6), d = +t.slice(6,8);
+                const hh = t.slice(8,10) || '00', mi = t.slice(10,12) || '00', ss = t.slice(12,14) || '00';
                 const dias = Math.max(0, Math.floor((Date.now() - new Date(y, mo - 1, d).getTime()) / 86400000));
                 const col = dias >= 30 ? '#f87171' : (dias >= 15 ? '#fbbf24' : '#94a3b8');
-                return '<span style="display:inline-block;margin-top:4px;padding:2px 8px;border-radius:8px;background:rgba(15,23,42,.6);border:1px solid ' + col + '55;color:' + col + ';font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.04em;">🕒 Debe desde ' + String(d).padStart(2,'0') + '/' + String(mo).padStart(2,'0') + '/' + y + ' · ' + (dias === 0 ? 'hoy' : 'hace ' + dias + ' día' + (dias !== 1 ? 's' : '')) + '</span>';
+                return '<span style="display:inline-block;margin-top:4px;padding:2px 8px;border-radius:8px;background:rgba(15,23,42,.6);border:1px solid ' + col + '55;color:' + col + ';font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.04em;">🕒 Debe desde ' + String(d).padStart(2,'0') + '/' + String(mo).padStart(2,'0') + '/' + y + ' ' + hh + ':' + mi + ':' + ss + ' · ' + (dias === 0 ? 'hoy' : 'hace ' + dias + ' día' + (dias !== 1 ? 's' : '')) + '</span>';
             };
 
             // ↗↗ Calcular deuda una sola vez por cliente ↗↗
