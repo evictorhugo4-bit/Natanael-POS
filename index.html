@@ -21680,7 +21680,7 @@ function poblarSelectsInv() {
 
             // DD/MM/YYYY HH:MM:SS
             m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})/);
-            if (m) return parseInt(m[3]+m[2].padStart(2,'0')+m[1].padStart(2,'0')+m[4]+m[5]+m[6]);
+            if (m) return parseInt(m[3]+m[2].padStart(2,'0')+m[1].padStart(2,'0')+m[4].padStart(2,'0')+m[5]+m[6]);
 
             // DD/MM/YYYY HH:MM
             m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})/);
@@ -21689,6 +21689,10 @@ function poblarSelectsInv() {
             // DD/MM/YYYY
             m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
             if (m) return parseInt(m[3]+m[2].padStart(2,'0')+m[1].padStart(2,'0')+'000000');
+
+            // Día-mes-año con cualquier separador (/ - .) y coma o espacio antes de la hora: SIEMPRE DD/MM/YYYY
+            m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})(?:[ ,T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+            if (m) return parseInt(m[3]+m[2].padStart(2,'0')+m[1].padStart(2,'0')+(m[4]||'0').padStart(2,'0')+(m[5]||'00')+(m[6]||'00'));
 
             // Timestamp ms
             if (/^\d{12,13}$/.test(s)) { const d = new Date(parseInt(s)); return dateToNum(d); }
