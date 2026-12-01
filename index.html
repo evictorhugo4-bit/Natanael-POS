@@ -23416,6 +23416,36 @@ _normalizarPagoVentas();
                     const n = Number(parseFechaNum(v.fecha || v.fechaISO || '')) || 0;
                     if (n > 0 && n < bestN) { bestN = n; best = v; }
                 });
+                // Préstamos (Ingresos Negocio) con saldo: los pagos se aplican de la más vieja a la más nueva
+                try {
+                    const idCl  = String(c.idSheet || c.id || '').trim();
+                    const nomCl = String(c.nombre  || '').trim().toUpperCase();
+                    const visto = new Set(), prest = [];
+                    _ingTodos.forEach(e => {
+                        const eIdCl = String(e.idCliente || '').trim();
+                        const eNom  = String(e.cliente   || '').trim().toUpperCase();
+                        if (!((eIdCl && idCl && eIdCl === idCl) || (eNom && nomCl && eNom === nomCl))) return;
+                        const monto = parseFloat(e.credito || 0);
+                        if (!(monto > 0)) return;
+                        const key = String(e.idSheet || (e.fechaISO + '|' + e.credito));
+                        if (visto.has(key)) return; visto.add(key);
+                        prest.push({ e, monto, n: Number(parseFechaNum(e.fecha || e.fechaISO || '')) || 0 });
+                    });
+                    if (prest.length) {
+                        const ids = new Set(prest.map(x => String(x.e.idSheet || '').trim()).filter(Boolean));
+                        let pagado = (_sheetPagoIngNeg || []).filter(pg => {
+                            const pIdCl = String(pg.IDCLIENTE || pg.idCliente || '').trim();
+                            if (pIdCl) return pIdCl === idCl;
+                            return ids.has(String(pg.IDINGRESOSNEGOCIO || '').trim());
+                        }).reduce((t, pg) => t + (parseFloat(pg.MONTO) || 0), 0);
+                        prest.sort((x, y) => x.n - y.n);
+                        for (const x of prest) {
+                            if (pagado >= x.monto - 0.5) { pagado -= x.monto; continue; }
+                            if (x.n > 0 && x.n < bestN) { bestN = x.n; best = x.e; }
+                            break;
+                        }
+                    }
+                } catch (e) {}
                 if (!best) return '';
                 const t = String(bestN);
                 const y = +t.slice(0,4), mo = +t.slice(4,6), d = +t.slice(6,8);
@@ -23485,7 +23515,7 @@ _normalizarPagoVentas();
                             ${c.celular && c.direccion ? ' · ' : ''}
                             ${c.direccion ? '?? ' + Utils.escHtml(c.direccion) : ''}
                         </p>
-                        ${deudaReal > 0 ? _antiguaDeCliente(c) : ''}
+                        ${deudaReal > 0.5 ? _antiguaDeCliente(c) : ''}
                     </div>
                     <div class="text-right shrink-0" style="min-width:132px;">
                         ${deudaReal > 0
