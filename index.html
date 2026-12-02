@@ -9929,6 +9929,7 @@ window._catsEgrSheet = _catsEgrSheet;
                     })).filter(p => p.monto > 0);
                     /*dbg*/0&&console.log('[Sync] _pagoEgrNegSheet cargados:', _pagoEgrNegSheet.length);
                 }
+                try { window._purgarBorradosIngEgr(data.ingresos, data.gastos || data.egresos); } catch (e) {}
                 syncProveedoresDesdeSheet(data.proveedoresNegocio, 'negocio');
 syncProveedoresDesdeSheet(data.proveedoresGastos, 'gastos');
 
@@ -10090,6 +10091,44 @@ if (indicator) indicator.classList.remove('hidden');
         };
                 // Procesa los datos secundarios (ingresos, egresos, pagos, proveedores)
         // Se llama cuando llega la etapa 2 del sync en background
+
+        // Saca de la app los ingresos/egresos que se borraron directo en el Sheet (y los duplicados que
+        // quedaban cuando las filas cambiaban de posición). Solo toca registros que vinieron del Sheet.
+        window._purgarBorradosIngEgr = function(filasIng, filasEgr) {
+            let quitados = 0;
+            const _proc = function(filas, arr, aliasId, tipoVista, tipoRender) {
+                if (!Array.isArray(filas) || !filas.length || !Array.isArray(arr)) return;
+                const ids = new Set();
+                filas.forEach(function(row) {
+                    aliasId.forEach(function(k) { const v = String(row[k] == null ? '' : row[k]).trim(); if (v) ids.add(v); });
+                });
+                if (!ids.size) return;
+                const ahora = Date.now();
+                const vistoId = new Set();
+                for (let i = arr.length - 1; i >= 0; i--) {
+                    const r = arr[i];
+                    if (!r || r.fromSheet !== true) continue;
+                    const idS = String(r.idSheet || '').trim();
+                    if (!idS) continue;
+                    const reciente = r._editadoLocal && r._editadoLocalTs && (ahora - r._editadoLocalTs < 120000);
+                    if (reciente) { vistoId.add(idS); continue; }
+                    if (!ids.has(idS)) { arr.splice(i, 1); quitados++; continue; }
+                    if (vistoId.has(idS)) { arr.splice(i, 1); quitados++; continue; }   // duplicado: queda el más nuevo
+                    vistoId.add(idS);
+                }
+            };
+            try { _proc(filasIng, _sheetIngresos, ['IDINGRESOS','Id_Ingresos','ID_INGRESOS'], 'vistaIngresos', 'ingreso'); } catch (e) {}
+            try { _proc(filasEgr, _sheetEgresos, ['IDEGRESOS','Id_Gastos','ID_GASTOS'], 'vistaEgresos', 'egreso'); } catch (e) {}
+            if (quitados) {
+                window._sheetIngresos = _sheetIngresos; window._sheetEgresos = _sheetEgresos;
+                try {
+                    const vi = document.getElementById('vistaIngresos'); if (vi && !vi.classList.contains('hidden')) renderIngEgr('ingreso');
+                    const ve = document.getElementById('vistaEgresos');  if (ve && !ve.classList.contains('hidden')) renderIngEgr('egreso');
+                } catch (e) {}
+            }
+            return quitados;
+        };
+
         function _procesarDatosSecundarios(data) {
             try {
                 // Ingresos
@@ -10180,6 +10219,7 @@ if (indicator) indicator.classList.remove('hidden');
                       _catsEgrSheet={}; Object.keys(cMap).forEach(k=>{_catsEgrSheet[k]=[...cMap[k]].sort();}); window._catsEgrSheet=_catsEgrSheet; }
                     if(ag>0||ac>0){const v=document.getElementById('vistaEgresos');if(v&&!v.classList.contains('hidden'))renderIngEgr('egreso');}
                 }
+                try { window._purgarBorradosIngEgr(data.ingresos, data.egresos || data.gastos); } catch (e) {}
                 // Pagos
                 if (Array.isArray(data.pagoVentas)) {
                     _syncStatus.pagoVentas = true; actualizarIndicadorSync();
@@ -33571,7 +33611,7 @@ function calcularCajaEsperada() {
                     try {
                         const legacy = _cacheLeerArrayKey(spec.storage);
                         const actual = spec.get();
-                        const _soloActual = (spec.key === 'ingresosNegocio' || spec.key === 'egresosNegocio') && window._syncStatus && window._syncStatus.ingresosNegocio && Array.isArray(actual);
+                        const _soloActual = (spec.key === 'ingresosNegocio' || spec.key === 'egresosNegocio' || spec.key === 'ingresos' || spec.key === 'egresos') && window._syncStatus && window._syncStatus.ingresosNegocio && Array.isArray(actual);
                         tablasExtra[spec.key] = _soloActual ? actual : _cacheFusionarRegistros(actual, previo[spec.key], legacy);
                     } catch(e) {
                         tablasExtra[spec.key] = Array.isArray(previo[spec.key]) ? previo[spec.key] : [];
