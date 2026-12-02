@@ -2492,6 +2492,7 @@ GUARDAR PRODUCTO
                 <button onclick="setFiltroIngNeg('ingresosNegocio','finalizado')" id="filtroIngNegFinalizado"
                     class="px-4 py-1.5 rounded-xl text-xs font-black uppercase border-2 border-slate-700 bg-slate-900 text-slate-400 transition-all">FINALIZADO</button>
             </div>
+            <input type="text" id="busqIngNeg" placeholder="Buscar por cliente, categoría, fecha, monto..." autocomplete="off" oninput="window._busqIngNeg=this.value;_dbounce('busqIngNeg',function(){renderIngNeg('ingresosNegocio')})" class="w-full text-xs px-4 py-3 rounded-xl border border-slate-700 bg-slate-900 text-slate-300 placeholder-slate-600 outline-none focus:border-slate-500" style="margin-bottom:12px;">
             <div id="listaIngresosNegocio" class="space-y-3"></div>
         </div>
 
@@ -2582,6 +2583,7 @@ GUARDAR PRODUCTO
                 <button onclick="setFiltroIngNeg('egresosNegocio','finalizado')" id="filtroEgrNegFinalizado"
                     class="px-4 py-1.5 rounded-xl text-xs font-black uppercase border-2 border-slate-700 bg-slate-900 text-slate-400 transition-all">FINALIZADO</button>
             </div>
+            <input type="text" id="busqEgrNeg" placeholder="Buscar por cliente, categoría, fecha, monto..." autocomplete="off" oninput="window._busqEgrNeg=this.value;_dbounce('busqEgrNeg',function(){renderIngNeg('egresosNegocio')})" class="w-full text-xs px-4 py-3 rounded-xl border border-slate-700 bg-slate-900 text-slate-300 placeholder-slate-600 outline-none focus:border-slate-500" style="margin-bottom:12px;">
             <div id="listaEgresosNegocio" class="space-y-3"></div>
         </div>
 
@@ -8044,8 +8046,8 @@ _sheetEgresosNegocio.forEach(e => {
                 }
             }
         }
-        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbw5Wz55Ye4wxFuvrC-CQgfEqFhqRq2dAv1WAVRMfMI1ih5Ui7gmJdCtUaE_bWvs6PAx/exec';
-        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbw5Wz55Ye4wxFuvrC-CQgfEqFhqRq2dAv1WAVRMfMI1ih5Ui7gmJdCtUaE_bWvs6PAx/exec';
+        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbxPsSk0VO-6hxezkDv8zgYPAsFn5UOzLLrtlfTq94DkohDbp5X-RB0LgJbeEM5i39_I/exec';
+        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbxPsSk0VO-6hxezkDv8zgYPAsFn5UOzLLrtlfTq94DkohDbp5X-RB0LgJbeEM5i39_I/exec';
         // ↗↗ COLA DE ENV?OS PENDIENTES ↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗
         // Cuando no hay internet, los POSTs se guardan en NDB.
         // Al recuperar conexión se reenvían automáticamente.
@@ -10056,6 +10058,21 @@ if (indicator) indicator.classList.remove('hidden');
                     if (!localEdit) { db[idx]={...db[idx],...reg}; ac++; }
                 } else { db.push(reg); ag++; }
             });
+            // Si se borró un registro directo en el Sheet, sacarlo también de la app.
+            // Solo se quitan los que vinieron del Sheet (fromSheet) y ya no están en él;
+            // los creados en la app que todavía no llegaron al Sheet no se tocan.
+            try {
+                let quitados = 0;
+                for (let i = db.length - 1; i >= 0; i--) {
+                    const r = db[i];
+                    const idS = String(r.idSheet || '').trim();
+                    if (r.fromSheet === true && idS && !sheetIds.has(idS)) {
+                        const recienEditado = r._editadoLocal && r._editadoLocalTs && (Date.now() - r._editadoLocalTs < 120000);
+                        if (!recienEditado) { db.splice(i, 1); quitados++; }
+                    }
+                }
+                if (quitados) /*dbg*/0&&console.log('🗑️ ' + renderTipo + ': ' + quitados + ' quitados (ya no están en el Sheet)');
+            } catch(e) {}
             try { if (typeof saveFn === 'function') saveFn(); } catch(e) {}
             const vista = document.getElementById('vista'+renderTipo.charAt(0).toUpperCase()+renderTipo.slice(1));
             if (vista && !vista.classList.contains('hidden')) renderIngNeg(renderTipo);
@@ -33554,7 +33571,8 @@ function calcularCajaEsperada() {
                     try {
                         const legacy = _cacheLeerArrayKey(spec.storage);
                         const actual = spec.get();
-                        tablasExtra[spec.key] = _cacheFusionarRegistros(actual, previo[spec.key], legacy);
+                        const _soloActual = (spec.key === 'ingresosNegocio' || spec.key === 'egresosNegocio') && window._syncStatus && window._syncStatus.ingresosNegocio && Array.isArray(actual);
+                        tablasExtra[spec.key] = _soloActual ? actual : _cacheFusionarRegistros(actual, previo[spec.key], legacy);
                     } catch(e) {
                         tablasExtra[spec.key] = Array.isArray(previo[spec.key]) ? previo[spec.key] : [];
                     }
@@ -38051,9 +38069,17 @@ renderIngNeg = function(tipo) {
         }, 0);
         return _estadoRealPorPagos(creditoPendiente, pagado);
     };
+    const _qBusq = String((esIngreso ? window._busqIngNeg : window._busqEgrNeg) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const _qPal = _qBusq ? _qBusq.split(/\s+/) : [];
     const dbFiltrado = db.filter(function(r) {
         const estadoReal = calcEstado(r).estado;
         if (filtro !== 'todos' && estadoReal !== filtro.toUpperCase()) return false;
+        if (_qPal.length) {
+            const txt = [r.cliente, r.proveedor, r.supercategoria, r.categoria, r.concepto, r.subcategoria, r.detalle, r.motivo, r.estado, r.formaPago, r.fecha, r.fechaPago, r.total, r.efectivo, r.credito]
+                .map(function(x) { return x == null ? '' : String(x); }).join(' ')
+                .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+            for (var i = 0; i < _qPal.length; i++) if (txt.indexOf(_qPal[i]) === -1) return false;
+        }
         return true;
     });
     const dbTotales = db.filter(function(r) {
