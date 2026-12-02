@@ -9698,6 +9698,7 @@ window._pagoVentasSheet = _pagoVentasSheet;
                             pagoCredito: parseSheetNum(row['PAGO CREDITO'] || row['Pago credito'] || row['Pago Credito'] || 0),
                             categoria: String(row['CATEGORIA'] || row['Categoria'] || ''),
                             tipoVenta: String(row['TIPO DE VENTA'] || row['Tipo de Venta'] || ''),
+                            vencimiento: String(row['VENCIMIENTO'] || row['FECHA VENCIMIENTO'] || row['Vencimiento'] || '').trim(),
                             formaPago: String(row['FORMA DE PAGO'] || row['Forma de Pago'] || '')
                         });
                     });
@@ -44120,6 +44121,22 @@ window.spToggleColumnas = function () {
         if (e.target && e.target.id === 'selCodigoNuevoCompra' && (e.key === 'Enter' || e.keyCode === 13)) { e.preventDefault(); guardar(); }
     });
 
+    // Si el producto no tiene vencimiento en PRODUCTOS, usa el de su compra más reciente que lo tenga.
+    function _vencUltimaCompra(prod) {
+        try {
+            var nom = String(prod.nombre || '').trim().toUpperCase(), id = String(prod.id || '');
+            var mejor = '', mejorF = -1;
+            (window._sheetCompras || []).forEach(function (c) {
+                var f = (typeof parseFechaNum === 'function') ? parseFechaNum(c.fechaISO || c.fecha || '') : 0;
+                (c.items || []).forEach(function (it) {
+                    if (!it.vencimiento) return;
+                    if (String(it.nombre || '').trim().toUpperCase() !== nom && !(id && String(it.id || '') === id)) return;
+                    if (f >= mejorF) { mejorF = f; mejor = it.vencimiento; }
+                });
+            });
+            return mejor;
+        } catch (e) { return ''; }
+    }
     var _sel = window.seleccionarProductoCompra;
     window.seleccionarProductoCompra = function (idx) {
         clearTimeout(timer); timer = null; pendiente = false;
@@ -44128,7 +44145,7 @@ window.spToggleColumnas = function () {
             prodSel = _sheetProductos[idx] || null;
             lista = prodSel ? lis(prodSel.codigos || prodSel.codigo) : [];
             var v = $('selVencCompra');
-            if (v) v.value = prodSel ? fechaSheetToInputValue(prodSel.fechaVencimiento || prodSel.vencimiento || '', false) : '';
+            if (v) v.value = prodSel ? fechaSheetToInputValue(prodSel.fechaVencimiento || prodSel.vencimiento || _vencUltimaCompra(prodSel), false) : '';
             var k = $('selCostoCompra');
             if (k) { var cb = prodSel ? _costoBaseProveedor(prodSel) : 0; k.value = cb > 0 ? r2(cb) : ''; }
             var n = $('selCodigoNuevoCompra'); if (n) n.value = '';
@@ -44699,7 +44716,15 @@ window.spToggleColumnas = function () {
     try { var r = fetchSheets({method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)}); return (r && r.then) ? r.catch(function(){return null;}) : Promise.resolve(r); }
     catch(e){ return Promise.resolve(null); }
   }
-  function subir(n){ return post({tipo:'nota_guardar', IDNOTAS:n.id, fecha:n.fecha, nota:aSheet(n)}); }
+  // Resultado real del envío: 'ok' llegó al Sheet · 'cola' sin conexión (queda para reintentar) · 'err' el script lo rechazó
+  function resultado(r){ if (r && r.ok === true) return 'ok'; if (r && r.ok === false) return 'err'; return 'cola'; }
+  function avisar(n, r){
+    var k = resultado(r);
+    if (k === 'ok') { if (n) { n._pend = false; n._nuevaLocal = false; guardarLocal(); } estado('Guardado en el Sheet', '#4ade80'); }
+    else if (k === 'cola') estado('Sin conexión: se enviará solo cuando vuelva internet', '#facc15');
+    else estado('NO se guardó en el Sheet: ' + ((r && r.error) || 'error') + (/hoja NOTAS/i.test((r && r.error) || '') ? ' (creá la pestaña NOTAS: IDNOTAS | FECHA | NOTA)' : ''), '#f87171');
+  }
+  function subir(n){ n._pend = true; return post({tipo:'nota_guardar', IDNOTAS:n.id, fecha:n.fecha, nota:aSheet(n)}); }
   function estado(txt, col){ var e=document.getElementById('notasEstado'); if (e){ e.textContent=txt; e.style.color=col||'#94a3b8'; } }
 
   function contador(){
@@ -44709,6 +44734,7 @@ window.spToggleColumnas = function () {
   }
 
   function render(){
+    contador();
     var box = document.getElementById('notasLista'); if (!box) return;
     var pend = notas.filter(function(n){return !n.hecha;}), hechas = notas.filter(function(n){return n.hecha;});
     function fila(n){
@@ -44750,14 +44776,14 @@ window.spToggleColumnas = function () {
     lista.addEventListener('change', function(e){
       var id = e.target && e.target.getAttribute && e.target.getAttribute('data-nota-chk'); if (!id) return;
       var n = notas.find(function(x){return x.id===id;}); if (!n) return;
-      n.hecha = !!e.target.checked; guardarLocal(); render(); estado('Guardando…'); subir(n).then(function(r){ estado(r && r.ok===false ? 'No se pudo guardar en el Sheet' : 'Guardado en el Sheet', r && r.ok===false ? '#f87171' : '#4ade80'); });
+      n.hecha = !!e.target.checked; n._pend = true; guardarLocal(); render(); estado('Guardando…'); subir(n).then(function(r){ avisar(n, r); });
     });
     lista.addEventListener('focusout', function(e){
       var id = e.target && e.target.getAttribute && e.target.getAttribute('data-nota-txt'); if (!id) return;
       var n = notas.find(function(x){return x.id===id;}); if (!n) return;
       var t = (e.target.innerText||'').replace(/\s+$/,'');
       if (!t) { render(); return; }
-      if (t !== n.texto) { n.texto = t; guardarLocal(); estado('Guardando…'); subir(n).then(function(r){ estado(r && r.ok===false ? 'No se pudo guardar en el Sheet' : 'Guardado en el Sheet', r && r.ok===false ? '#f87171' : '#4ade80'); }); }
+      if (t !== n.texto) { n.texto = t; n._pend = true; guardarLocal(); estado('Guardando…'); subir(n).then(function(r){ avisar(n, r); }); }
     });
     var armado = null;
     lista.addEventListener('click', function(e){
@@ -44775,28 +44801,38 @@ window.spToggleColumnas = function () {
     var ta = document.getElementById('notasNueva'); var t = (ta.value||'').trim(); if (!t) return;
     var n = {id:nuevoId(), fecha:ahora(), texto:t, hecha:false, _nuevaLocal:true};
     notas.unshift(n); ta.value=''; guardarLocal(); render(); estado('Guardando…');
-    subir(n).then(function(r){ if (r && r.ok!==false) { n._nuevaLocal = false; guardarLocal(); } estado(r && r.ok===false ? 'No se pudo guardar en el Sheet' : 'Guardado en el Sheet', r && r.ok===false ? '#f87171' : '#4ade80'); });
+    guardarLocal(); subir(n).then(function(r){ avisar(n, r); });
   }
   function borrar(id, silencioso){
     notas = notas.filter(function(n){return n.id!==id;}); guardarLocal(); if (!silencioso) render();
-    post({tipo:'nota_eliminar', IDNOTAS:id}).then(function(r){ if (!silencioso) estado(r && r.ok===false ? 'No se pudo borrar en el Sheet' : 'Borrada del Sheet', r && r.ok===false ? '#f87171' : '#4ade80'); });
+    post({tipo:'nota_eliminar', IDNOTAS:id}).then(function(r){ if (!silencioso) { var k = resultado(r); estado(k==='ok' ? 'Borrada del Sheet' : (k==='cola' ? 'Sin conexión: se borrará del Sheet cuando vuelva internet' : 'No se pudo borrar en el Sheet: ' + ((r && r.error)||'error')), k==='ok' ? '#4ade80' : (k==='cola' ? '#facc15' : '#f87171')); } });
   }
 
-  function sincronizar(manual){
-    if (cargando) return; cargando = true; estado('Actualizando…');
+  function sincronizar(manual, silencioso){
+    if (cargando) return; cargando = true; if (!silencioso) estado('Actualizando…');
     var url = (typeof SHEETS_URL!=='undefined' ? SHEETS_URL : '') + '?modo=notas&_ts=' + Date.now();
     fetch(url, {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(d){
       cargando = false;
-      if (!d || !d.ok) { estado((d && d.error) || 'No se pudo leer la hoja NOTAS', '#f87171'); return; }
-      var remotas = (d.notas||[]).map(deSheet).filter(function(n){return n.id;});
-      // las que creé recién y aún no llegaron al Sheet se conservan
-      var ids = {}; remotas.forEach(function(n){ ids[n.id]=1; });
-      var pendientes = notas.filter(function(n){ return !ids[n.id] && n._nuevaLocal; });
-      remotas.sort(function(a,b){ return b.fecha.localeCompare(a.fecha); });
-      notas = pendientes.concat(remotas); guardarLocal(); render();
-      estado('Sincronizado con el Sheet', '#4ade80');
-    }).catch(function(){ cargando = false; estado('Sin conexión: mostrando lo guardado en este equipo', '#facc15'); });
+      if (!d || !d.ok) { if (!silencioso) estado((d && d.error) || 'No se pudo leer la hoja NOTAS', '#f87171'); return; }
+      // Apps Script viejo (sin NOTAS): no pisar lo que hay en este equipo
+      if (!Array.isArray(d.notas)) { if (!silencioso) estado('El Apps Script publicado no tiene NOTAS: pegá la última versión y publicá una nueva', '#f87171'); return; }
+      var remotas = d.notas.map(deSheet).filter(function(n){return n.id;});
+      var rem = {}; remotas.forEach(function(n){ rem[n.id]=n; });
+      // cambios de este equipo que todavía no llegaron al Sheet: se conservan y se reenvían
+      var locales = notas.filter(function(n){ return n._pend || n._nuevaLocal; });
+      var lid = {}; locales.forEach(function(n){ lid[n.id]=1; });
+      var resto = remotas.filter(function(n){ return !lid[n.id]; });
+      resto.sort(function(a,b){ return b.fecha.localeCompare(a.fecha); });
+      notas = locales.concat(resto); guardarLocal(); render();
+      locales.forEach(function(n){ subir(n).then(function(r){ if (resultado(r)==='ok'){ n._pend=false; n._nuevaLocal=false; guardarLocal(); } }); });
+      if (!silencioso) estado(locales.length ? ('Sincronizado · reenviando ' + locales.length + ' nota/s pendiente/s') : 'Sincronizado con el Sheet', '#4ade80');
+    }).catch(function(){ cargando = false; if (!silencioso) estado('Sin conexión: mostrando lo guardado en este equipo', '#facc15'); });
   }
+  // Actualización automática: al abrir la app, al volver a ella y cada 90 s (así el contador de notas de otros equipos aparece solo)
+  function autoSync(){ if (document.hidden) return; if (!notas.length) cargarLocal(); sincronizar(false, true); }
+  setTimeout(autoSync, 4000);
+  setInterval(autoSync, 90000);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) setTimeout(autoSync, 500); });
 
   function cerrar(){ var m = document.getElementById('modalNotas'); if (m) m.style.display='none'; }
   window.abrirNotas = function(){
