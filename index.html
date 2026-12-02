@@ -44300,7 +44300,7 @@ window.spToggleColumnas = function () {
     var sv = (typeof _sheetVentas!=='undefined' && Array.isArray(_sheetVentas)) ? _sheetVentas : [];
     var ventas = hist.concat(sv.filter(function(v){ return !hist.some(function(h){return h.id===v.id;}); }));
     var dias = {}; for (var k=0;k<30;k++){ var d=new Date(ini.getFullYear(),ini.getMonth(),ini.getDate()+k); dias[d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())] = 0; }
-    var r = { nombre:nombre, v:{cant:0,importe:0,ganancia:0,n:0,esPeso:false,ult:null,ultNum:0,clientes:{}}, c:{cant:0,n:0,min:null,max:null,ult:null,ultNum:0,provs:{},ultCosto:0}, dias:dias };
+    var r = { nombre:nombre, v:{cant:0,importe:0,ganancia:0,n:0,esPeso:false,ult:null,ultNum:0,clientes:{}}, c:{cant:0,n:0,min:null,max:null,ult:null,ultNum:0,provs:{},ultCosto:0}, dias:dias, cdias:(function(){var o={};Object.keys(dias).forEach(function(k){o[k]=0;});return o;})() };
     ventas.forEach(function(v){
       var fn = parseFechaNum(v.fechaISO||v.fecha||''); if (!fn || fn < nIni) return;
       var hit = false;
@@ -44329,6 +44329,7 @@ window.spToggleColumnas = function () {
         if (up(it.nombre) !== U) return;
         var cant = Number(it.cantidad||0), cu = Number(it.costo||0);
         r.c.cant += cant; r.c.n++;
+        var _ck = String(numDia(fn)); if (_ck in r.cdias) r.cdias[_ck] += cant;
         if (cu>0){ r.c.min = r.c.min===null?cu:Math.min(r.c.min,cu); r.c.max = r.c.max===null?cu:Math.max(r.c.max,cu); }
         if (fn > r.c.ultNum){ r.c.ultNum = fn; r.c.ult = c.fecha||''; r.c.ultCosto = cu; }
         var p = String(c.proveedor||'').trim(); if (p) r.c.provs[p] = (r.c.provs[p]||0)+cant;
@@ -44347,11 +44348,16 @@ window.spToggleColumnas = function () {
   window.abrirFichaProducto30 = function(nombre){
     var r = window.calcularFicha30(nombre);
     var suf = r.v.esPeso ? 'g' : 'u';
-    var dk = Object.keys(r.dias), mx = Math.max.apply(null, dk.map(function(k){return r.dias[k];}).concat([1]));
+    var dk = Object.keys(r.dias), mx = Math.max.apply(null, dk.map(function(k){return Math.max(r.dias[k], r.cdias[k]||0);}).concat([1]));
     var prom = r.v.cant/30;
     var bars = dk.map(function(k,i){
-      var h = Math.round(r.dias[k]/mx*44);
-      return '<div title="'+k.slice(6)+'/'+k.slice(4,6)+': '+fmt(r.dias[k])+suf+'" style="flex:1;display:flex;align-items:flex-end;height:46px;"><div style="width:100%;height:'+Math.max(h,r.dias[k]>0?3:1)+'px;background:'+(r.dias[k]>0?'#38bdf8':'#334155')+';border-radius:2px;"></div></div>';
+      var vv = r.dias[k], cc = r.cdias[k]||0;
+      var hv = Math.round(vv/mx*40), hc = Math.round(cc/mx*40);
+      var tip = k.slice(6)+'/'+k.slice(4,6)+' — Vendido: '+fmt(vv)+suf+' · Comprado: '+fmt(cc)+suf;
+      return '<div title="'+tip+'" style="flex:1;display:flex;flex-direction:column;height:84px;">'
+        + '<div style="height:42px;display:flex;align-items:flex-end;"><div style="width:100%;height:'+(vv>0?Math.max(hv,3):0)+'px;background:#10b981;border-radius:2px 2px 0 0;"></div></div>'
+        + '<div style="height:1px;background:#334155;"></div>'
+        + '<div style="height:42px;display:flex;align-items:flex-start;"><div style="width:100%;height:'+(cc>0?Math.max(hc,3):0)+'px;background:#ef4444;border-radius:0 0 2px 2px;"></div></div></div>';
     }).join('');
     var mejor = dk.reduce(function(a,k){ return r.dias[k] > (a?r.dias[a]:0) ? k : a; }, null);
     var p = r.prod, h = '';
@@ -44363,14 +44369,14 @@ window.spToggleColumnas = function () {
     h += chip('Promedio diario', (Math.round(prom*10)/10)+suf);
     h += chip('Mejor día', mejor ? mejor.slice(6)+'/'+mejor.slice(4,6)+' ('+fmt(r.dias[mejor])+suf+')' : '—');
     h += '</div>';
-    h += '<div style="margin-top:8px;font-size:9px;font-weight:800;color:#94a3b8;text-transform:uppercase;">Ventas por día</div><div style="display:flex;gap:1px;margin-top:3px;">'+bars+'</div>';
+    h += '<div style="margin-top:8px;font-size:9px;font-weight:800;color:#94a3b8;text-transform:uppercase;">Ventas y compras por día <span style="color:#10b981;">▲ ventas</span> <span style="color:#ef4444;">▼ compras</span></div><div style="display:flex;gap:2px;margin-top:3px;">'+bars+'</div>';
     h += '<div style="font-size:10px;color:#94a3b8;margin-top:6px;">Última venta: <b style="color:#e2e8f0;">'+esc(r.v.ult||'sin ventas')+'</b></div>';
     var cl = top(r.v.clientes,3);
     if (cl.length) h += '<div style="font-size:10px;color:#94a3b8;margin-top:3px;">Clientes: '+cl.map(function(c){return '<b style="color:#e2e8f0;">'+esc(c)+'</b> ('+r.v.clientes[c]+')';}).join(' · ')+'</div>';
-    h += '<div style="margin-top:12px;font-size:10px;font-weight:900;color:#a78bfa;text-transform:uppercase;">Compras (30 d)</div>';
+    h += '<div style="margin-top:12px;font-size:10px;font-weight:900;color:#ef4444;text-transform:uppercase;">Compras (30 d)</div>';
     if (r.c.n) {
       h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;">';
-      h += chip('Comprado', fmt(r.c.cant), '#a78bfa');
+      h += chip('Comprado', fmt(r.c.cant), '#ef4444');
       h += chip('Nº compras', fmt(r.c.n));
       h += chip('Costo mín / máx', '$'+fmt(r.c.min||0)+' / $'+fmt(r.c.max||0));
       h += chip('Último costo', '$'+fmt(r.c.ultCosto||0));
@@ -44382,7 +44388,7 @@ window.spToggleColumnas = function () {
       var stock = Number(p.stock||0), min = Number(p.minimo!=null?p.minimo:(p.stockMin||0));
       var cob = prom>0 ? Math.floor(stock/prom) : null;
       var venc = ''; try { venc = (typeof fechaSheetToInputValue==='function') ? fechaSheetToInputValue(p.vencimiento,false) : (p.vencimiento||''); } catch(_){}
-      h += '<div style="margin-top:12px;font-size:10px;font-weight:900;color:#38bdf8;text-transform:uppercase;">Stock actual</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;">';
+      h += '<div style="margin-top:12px;font-size:10px;font-weight:900;color:#10b981;text-transform:uppercase;">Stock actual</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;">';
       h += chip('Stock', fmt(stock), stock<=min&&min>0?'#ef4444':'#f8fafc');
       h += chip('Mínimo', fmt(min));
       h += chip('Cobertura', cob===null?'—':(cob>999?'+999':cob)+' días');
@@ -44394,7 +44400,7 @@ window.spToggleColumnas = function () {
       m = document.createElement('div'); m.id = 'modalFicha30';
       m.style.cssText = 'display:none;position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.75);align-items:center;justify-content:center;padding:14px;';
       m.addEventListener('click', function(e){ if (e.target===m) m.style.display='none'; });
-      m.innerHTML = '<div style="background:var(--s-900,#0f172a);border:1px solid var(--s-700,#334155);border-radius:16px;width:100%;max-width:420px;max-height:88vh;overflow-y:auto;padding:14px;"><div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;"><div style="flex:1;min-width:0;"><div style="font-size:9px;font-weight:800;color:#38bdf8;text-transform:uppercase;">Últimos 30 días</div><div id="ficha30Titulo" style="font-size:14px;font-weight:900;color:#f8fafc;word-break:break-word;"></div></div><button type="button" onclick="document.getElementById(\'modalFicha30\').style.display=\'none\'" style="width:30px;height:30px;border-radius:8px;background:#1e293b;color:#e2e8f0;border:1px solid #334155;font-weight:900;">✕</button></div><div id="ficha30Body"></div></div>';
+      m.innerHTML = '<div style="background:var(--s-900,#0f172a);border:1px solid var(--s-700,#334155);border-radius:16px;width:100%;max-width:420px;max-height:88vh;overflow-y:auto;padding:14px;"><div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;"><div style="flex:1;min-width:0;"><div style="font-size:9px;font-weight:800;color:#10b981;text-transform:uppercase;">Últimos 30 días</div><div id="ficha30Titulo" style="font-size:14px;font-weight:900;color:#f8fafc;word-break:break-word;"></div></div><button type="button" onclick="document.getElementById(\'modalFicha30\').style.display=\'none\'" style="width:30px;height:30px;border-radius:8px;background:#1e293b;color:#e2e8f0;border:1px solid #334155;font-weight:900;">✕</button></div><div id="ficha30Body"></div></div>';
       document.body.appendChild(m);
     }
     document.getElementById('ficha30Titulo').textContent = nombre;
