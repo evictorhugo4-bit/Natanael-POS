@@ -1159,6 +1159,10 @@ z-index:999999999;
 #tablaStockProveedor tbody tr[data-est="a"]{background:linear-gradient(90deg,rgba(251,191,36,.18) 0%,rgba(15,23,42,.5) 40%) !important;box-shadow:inset 4px 0 0 #fbbf24;}
 #tablaStockProveedor tbody tr[data-est="v"]{background:linear-gradient(90deg,rgba(52,211,153,.12) 0%,rgba(15,23,42,.5) 40%) !important;box-shadow:inset 4px 0 0 #34d399;}
 </style>
+<style id="inputsArchivoCSS">
+/* Los selectores de archivo ocultos con display:none fallan en algunos celulares/WebView: se dejan fuera de pantalla */
+input[type="file"], input.inputOculto { display:block !important; position:fixed !important; left:-9999px !important; top:0 !important; width:1px !important; height:1px !important; opacity:0 !important; pointer-events:none !important; }
+</style>
 </head>
 <body class="min-h-screen flex flex-col md:flex-row">
 
@@ -4837,10 +4841,12 @@ CONFIRMAR PAGO
             <div id="editIngEgrTicketWrap" style="display:none;">
                 <label class="text-[10px] font-black text-emerald-500 uppercase tracking-widest block mb-1">Ticket (foto o PDF)</label>
                 <div style="display:flex;align-items:center;gap:8px;margin-top:4px;">
-                    <label style="flex:1;padding:8px 12px;background:var(--s-900,#0f172a);border:1px dashed var(--s-700,#334155);border-radius:10px;cursor:pointer;text-align:center;font-size:10px;font-weight:900;color:#64748b;text-transform:uppercase;">
-                        📎 Adjuntar ticket
-                        <input type="file" id="editIngEgrTicket" accept="image/*,application/pdf" style="display:none;" onchange="previewEditIngEgrTicket(this)">
-                    </label>
+                    <button type="button" onclick="adjuntarTicketEgr('galeria')" style="flex:1;padding:9px 6px;background:var(--s-900,#0f172a);border:1px dashed var(--s-700,#334155);border-radius:10px;cursor:pointer;text-align:center;font-size:10px;font-weight:900;color:#94a3b8;text-transform:uppercase;">🖼 Galería</button>
+                    <button type="button" onclick="adjuntarTicketEgr('camara')" style="flex:1;padding:9px 6px;background:var(--s-900,#0f172a);border:1px dashed var(--s-700,#334155);border-radius:10px;cursor:pointer;text-align:center;font-size:10px;font-weight:900;color:#94a3b8;text-transform:uppercase;">📷 Cámara</button>
+                    <button type="button" onclick="adjuntarTicketEgr('pdf')" style="flex:0 0 auto;padding:9px 10px;background:var(--s-900,#0f172a);border:1px dashed var(--s-700,#334155);border-radius:10px;cursor:pointer;text-align:center;font-size:10px;font-weight:900;color:#94a3b8;text-transform:uppercase;">📄 PDF</button>
+                    <input type="file" id="editIngEgrTicket" accept="image/*" class="inputOculto" onchange="previewEditIngEgrTicket(this)">
+                    <input type="file" id="editIngEgrTicketCam" accept="image/*" capture="environment" class="inputOculto" onchange="previewEditIngEgrTicket(this)">
+                    <input type="file" id="editIngEgrTicketPdf" accept="application/pdf,.pdf" class="inputOculto" onchange="previewEditIngEgrTicket(this)">
                     <button id="btnVerTicketIngEgr" onclick="verTicketEditIngEgr()" style="display:none;padding:7px 10px;background:#1e3a5f;color:var(--acc-400,#34d399);border:none;border-radius:8px;cursor:pointer;font-size:13px;" title="Ver ticket">🧾</button>
                     <button id="btnQuitarTicketIngEgr" onclick="quitarTicketEditIngEgr()" style="display:none;padding:7px 10px;background:#7f1d1d;color:#fca5a5;border:none;border-radius:8px;cursor:pointer;font-size:11px;font-weight:900;" title="Quitar ticket">X</button>
                 </div>
@@ -29899,17 +29905,35 @@ container.innerHTML = grupos.map(({c, realIdx, extraItems}) => {
         };
         // ↗↗ FIN TICKETS M?šLTIPLES ↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗
 
+        window.adjuntarTicketEgr = function(modo) {
+            const id = modo === 'camara' ? 'editIngEgrTicketCam' : (modo === 'pdf' ? 'editIngEgrTicketPdf' : 'editIngEgrTicket');
+            const inp = document.getElementById(id);
+            if (!inp) return mostrarToast('No se encontró el selector de archivos', 'error');
+            try { inp.value = ''; inp.click(); }
+            catch (e) { mostrarToast('Este dispositivo no permite abrir el selector: ' + e.message, 'error'); }
+        };
+
         window.previewEditIngEgrTicket = function(input) {
-            const file = input.files[0];
+            const file = input.files && input.files[0];
             if (!file) return;
-            const reader = new FileReader();
-            reader.onload = e => {
-                window._editIngEgrTicketData = e.target.result;
+            const label = document.getElementById('labelTicketIngEgr');
+            const listo = (data, nombre) => {
+                window._editIngEgrTicketData = data;
                 document.getElementById('btnVerTicketIngEgr').style.display = 'inline-block';
                 document.getElementById('btnQuitarTicketIngEgr').style.display = 'inline-block';
-                const label = document.getElementById('labelTicketIngEgr');
-                label.textContent = '? ' + file.name;
+                label.textContent = '✔ ' + nombre + ' (se sube al tocar Guardar)';
                 label.style.color = '#34d399';
+                input.value = '';
+            };
+            label.textContent = 'Cargando…'; label.style.color = '#facc15';
+            const reader = new FileReader();
+            reader.onerror = () => { label.textContent = 'No se pudo leer el archivo'; label.style.color = '#f87171'; mostrarToast('No se pudo leer el archivo', 'error'); };
+            reader.onload = e => {
+                const data = e.target.result;
+                if (typeof data === 'string' && data.startsWith('data:image/') && typeof comprimirTicketParaGuardar === 'function') {
+                    // las fotos del celular pesan varios MB: se reducen antes de guardarlas
+                    comprimirTicketParaGuardar(data, comp => listo(comp || data, file.name || 'foto.jpg'));
+                } else { listo(data, file.name || 'ticket'); }
             };
             reader.readAsDataURL(file);
         };
