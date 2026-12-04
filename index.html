@@ -7025,7 +7025,7 @@ _sheetProductos.forEach(p => {
         function renderCarrito() {
             const container = document.getElementById('cartList');
             if (carrito.length === 0) {
-                container.innerHTML = `<p class="text-[10px] text-slate-600 font-bold uppercase text-center italic mt-10">Sin productos seleccionados</p>`;
+                container.innerHTML = (window.ventaAlertaDeudaHtml ? window.ventaAlertaDeudaHtml() : '') + `<p class="text-[10px] text-slate-600 font-bold uppercase text-center italic mt-10">Sin productos seleccionados</p>`;
             } else {
                 const colors = ['#10b981','#3b82f6','#f59e0b','#8b5cf6','#ec4899','#06b6d4'];
                 const _totAl = {};
@@ -11217,6 +11217,8 @@ if (indicator) indicator.classList.remove('hidden');
         }
 
         function renderEstadisticas() {
+            if (window._modoCelular) return; // modo celular: Estadísticas no se calcula
+
             const desdeVal = document.getElementById('statsDesde').value;
             const hastaVal = document.getElementById('statsHasta').value;
 
@@ -13316,6 +13318,8 @@ if (indicator) indicator.classList.remove('hidden');
         }
 
         function renderCasaErazoStats() {
+            if (window._modoCelular) return; // modo celular: Estadísticas no se calcula
+
             const container = document.getElementById('ceContenido');
             if (!container) return;
 
@@ -15577,6 +15581,7 @@ if (indicator) indicator.classList.remove('hidden');
         }
 
         function renderTarjetaCreditoAuto() {
+            if (window._modoCelular) return; // modo celular: Estadísticas no se calcula
             if (_statsTab !== 'tarjeta' || typeof renderTarjetaCredito !== 'function') return;
             if (Date.now() < _tcUsuarioInteractuandoHasta) return;
             if (tcTieneDesplegablesAbiertos()) return;
@@ -15599,6 +15604,8 @@ if (indicator) indicator.classList.remove('hidden');
         }
 
         function renderTarjetaCredito() {
+            if (window._modoCelular) return; // modo celular: Estadísticas no se calcula
+
             const container = document.getElementById('tcLista');
             if (!container) return;
             container.onpointerdown = () => tcPausarAutoRender();
@@ -16898,6 +16905,8 @@ if (indicator) indicator.classList.remove('hidden');
         }
 
         function renderCoordinacionPagos() {
+            if (window._modoCelular) return; // modo celular: Estadísticas no se calcula
+
             var wrap = document.getElementById('coordPagosContenido') || document.getElementById('efCoordPagos');
             if (!wrap) return;
 
@@ -18874,6 +18883,8 @@ if (indicator) indicator.classList.remove('hidden');
         }
 
         function switchStatsTab(tab) {
+            if (window._modoCelular) return; // modo celular: Estadísticas no se calcula
+
           try {
             if (tab === 'coordPagos' || tab === 'compraCalc') tab = 'hojaRuta'; // pestañas retiradas de Estadisticas
             if (tab === 'analizador' && !window._analizadorView) tab = 'hojaRuta'; // el Analizador todavía no terminó de cargar
@@ -35536,6 +35547,8 @@ function verDetalleProveedor(tipo, id){
         }
 
         function renderRegistros() {
+            if (window._modoCelular) return; // modo celular: Estadísticas no se calcula
+
             const desde = document.getElementById('regDesde').value;
             const hasta = document.getElementById('regHasta').value;
             const tbody = document.getElementById('tablaRegistrosBody');
@@ -36617,6 +36630,8 @@ function verDetalleProveedor(tipo, id){
         //  ESTAD?STICAS DE PRODUCTOS
         // →→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→
         function renderEstadisticasProductos() {
+            if (window._modoCelular) return; // modo celular: Estadísticas no se calcula
+
             // Poblar select proveedor (stock por proveedor)
             const selProv = document.getElementById('filtroProveedorStat');
             if (selProv) {
@@ -41106,7 +41121,7 @@ setTimeout(function() {
       render();
     }));
     const forceDataRefresh=()=>{ const sync=window.sincronizarSheets; if(typeof sync==='function'){ Promise.resolve(sync(true)).then(render).catch(()=>render()); } };
-    window._analizadorView=view;window._analizadorRefrescar=function(){render();forceDataRefresh();if(window.lucide)window.lucide.createIcons();};
+    window._analizadorView=view;window._analizadorRefrescar=function(){if(window._modoCelular)return;render();forceDataRefresh();if(window.lucide)window.lucide.createIcons();};
     const original=window.cambiarVista;window.cambiarVista=function(vista){if(vista==='analizadorFinanciero'){const r=original.call(this,'estadisticas');if(typeof window.switchStatsTab==='function')window.switchStatsTab('analizador');return r;}if(view.parentElement&&view.parentElement.id!=='tabAnalizador')view.classList.add('hidden');button.classList.remove('active');return original.call(this,vista);};
     // La sincronización con Sheets es asíncrona: mientras el analizador esté abierto,
     // refresca importes y listas sin exigir al usuario que cambie de pantalla.
@@ -46488,6 +46503,7 @@ window.spToggleColumnas = function () {
     return p;
   }
   function render() {
+    if (window._modoCelular) return;
     var p = pane(), body = document.getElementById('tabNuevasBody');
     if (!ST.tab || !body) return;
     try { body.innerHTML = RENDER[ST.tab](); }
