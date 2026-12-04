@@ -1,4 +1,22 @@
 <html lang="es"><head>
+<script id="modoCelularDetect">
+// ↗↗ MODO CELULAR: en la app del celular (APK) solo se ven Panel de control y Clientes.
+// Se reconoce por el puente nativo AndroidBridge que solo existe dentro de la APK.
+// "natanael_modo_celular" = 'si' / 'no' fuerza el modo en ese equipo (5 toques en el título del panel). ↗↗
+(function(){
+  var forz = null; try { forz = localStorage.getItem('natanael_modo_celular'); } catch(e) {}
+  var esApk = !!window.AndroidBridge;
+  window._modoCelular = forz === 'si' ? true : (forz === 'no' ? false : esApk);
+  if (window._modoCelular) document.documentElement.classList.add('modo-celular');
+})();
+</script>
+<style id="modoCelularCSS">
+html.modo-celular .nav-link:not(#btnVentas):not(#btnClientes),
+html.modo-celular #btnAnalizadorFinanciero,
+html.modo-celular #widgetComprarStock7d,
+html.modo-celular #widgetDeudores,
+html.modo-celular .oculto-celular { display: none !important; }
+</style>
 <script>
 /* ============================================================
    NDB — Base de datos local (IndexedDB) para NatanaelPOS
@@ -36260,7 +36278,7 @@ function verDetalleProveedor(tipo, id){
                     <td style="padding:10px 12px;">
                         <div style="display:flex;align-items:center;gap:8px;">
                             ${_prodFotoFinal}
-                            <span style="font-size:11px;font-weight:700;color:${r.esGanancias?'#fcd34d':r.esConsumoNegocio?'#fdba74':'#cbd5e1'};max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${r.esGanancias ? 'GANANCIAS' : r.esConsumoNegocio ? 'CONSUMO DEL NEGOCIO' : r.detalle}</span>
+                            <span style="font-size:11px;font-weight:700;color:${r.esGanancias?'#fcd34d':r.esConsumoNegocio?'#fdba74':'#cbd5e1'};max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${r.esGanancias ? 'GANANCIAS' : r.esConsumoNegocio ? 'CONSUMO DEL NEGOCIO' : r.detalle}</span>${(window._fichaBtn && (r.tipo==='VENTA' || r.tipo==='COMPRA') && !r.esGanancias && !r.esConsumoNegocio && r.detalle && r.detalle !== '?') ? '<span style="flex-shrink:0;display:inline-flex;">' + window._fichaBtn(r.detalle) + '</span>' : ''}
                         </div>
                     </td>
                     <td style="padding:10px 12px;font-size:11px;font-weight:700;color:#94a3b8;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${r.categoria ? Utils.escHtml(r.categoria) : '<span style="color:var(--s-700,#334155);font-size:9px;">—</span>'}</td>
@@ -46510,6 +46528,51 @@ window.spToggleColumnas = function () {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(iniciar, 600); }); else setTimeout(iniciar, 600);
 })();
 
+</script>
+<script id="modoCelularScript">
+(function(){
+  var PERMITIDAS = ['ventas', 'clientes'];
+  function marcar(){
+    try {
+      var t = document.getElementById('gan7dTitulo'); var c = t && t.closest('.glass-card'); if (c) c.classList.add('oculto-celular');
+      var g = document.getElementById('dashTopProductosGramos'); var gr = g && g.closest('.grid'); if (gr) gr.classList.add('oculto-celular');
+    } catch(e) {}
+  }
+  function envolver(){
+    var orig = window.cambiarVista;
+    if (typeof orig !== 'function') return setTimeout(envolver, 300);
+    if (orig._modoCel) return;
+    var nuevo = function(vista){
+      if (window._modoCelular && PERMITIDAS.indexOf(vista) === -1) vista = 'ventas';
+      return orig.apply(this, [vista].concat([].slice.call(arguments, 1)));
+    };
+    nuevo._modoCel = true; window.cambiarVista = nuevo;
+    // si quedó guardada otra pantalla de la última vez, volver al panel
+    if (window._modoCelular) {
+      setTimeout(function(){
+        try {
+          var vis = PERMITIDAS.some(function(v){ var el = document.getElementById('vista' + v.charAt(0).toUpperCase() + v.slice(1)); return el && !el.classList.contains('hidden'); });
+          if (!vis) window.cambiarVista('ventas');
+        } catch(e) {}
+      }, 1500);
+    }
+  }
+  // 5 toques seguidos en el título "Panel de Control" pasan este equipo a ver todo (o vuelven al modo celular)
+  function atajo(){
+    var h = document.querySelector('#vistaVentas h1'); if (!h) return;
+    var n = 0, t0 = 0;
+    h.addEventListener('click', function(){
+      var ahora = Date.now(); if (ahora - t0 > 2500) n = 0; t0 = ahora; n++;
+      if (n < 5) return; n = 0;
+      var aCompleto = window._modoCelular;
+      if (!confirm(aCompleto ? '¿Mostrar TODAS las secciones en este equipo?' : '¿Volver al modo celular (solo Panel de control y Clientes)?')) return;
+      try { localStorage.setItem('natanael_modo_celular', aCompleto ? 'no' : 'si'); } catch(e) {}
+      location.reload();
+    });
+  }
+  function iniciar(){ marcar(); envolver(); atajo(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+})();
 </script>
 </body>
 </html>
