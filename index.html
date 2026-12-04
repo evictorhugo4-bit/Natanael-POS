@@ -46001,53 +46001,107 @@ window.spToggleColumnas = function () {
   // ============================================================
   // 7) RESULTADO DEL MES
   // ============================================================
+  // ---- período del Resultado: fechas libres (se recuerdan en este equipo) ----
+  function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function deYmd(t) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(t || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+  function rangoResultado() {
+    var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+    var d = deYmd(lsGet('natanael_ns_rdesde', '')), h = deYmd(lsGet('natanael_ns_rhasta', ''));
+    if (!d) d = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+    if (!h) h = new Date(hoy);
+    if (d > h) { var t = d; d = h; h = t; }
+    return { d: d, h: h };
+  }
+  window._nsFecha = function (cual, val) {
+    if (!deYmd(val)) return;
+    lsSet(cual === 'd' ? 'natanael_ns_rdesde' : 'natanael_ns_rhasta', val);
+    var r = rangoResultado(); lsSet('natanael_ns_rdesde', ymd(r.d)); lsSet('natanael_ns_rhasta', ymd(r.h));
+    render();
+  };
+  window._nsRapido = function (k) {
+    var hoy = new Date(); hoy.setHours(0, 0, 0, 0); var d, h = new Date(hoy);
+    if (k === 'mes') d = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+    else if (k === 'mesant') { d = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1); h = new Date(hoy.getFullYear(), hoy.getMonth(), 0); }
+    else if (k === '7') d = new Date(hoy.getTime() - 6 * DAY);
+    else if (k === '30') d = new Date(hoy.getTime() - 29 * DAY);
+    else if (k === 'anio') d = new Date(hoy.getFullYear(), 0, 1);
+    else if (k === 'hoy') d = new Date(hoy);
+    lsSet('natanael_ns_rdesde', ymd(d)); lsSet('natanael_ns_rhasta', ymd(h)); render();
+  };
+
   function rResultado() {
-    var ahora = new Date(), opts = [];
-    for (var i = 0; i < 6; i++) { var d = new Date(ahora.getFullYear(), ahora.getMonth() - i, 1); opts.push({ i: i, d: d, l: (i === 0 ? 'Este mes' : MESES[d.getMonth()]) }); }
-    var m = opts[ST.mes] || opts[0], ini = m.d, fin = new Date(ini.getFullYear(), ini.getMonth() + 1, 1);
-    var enMes = function (f) { return f && f >= ini && f < fin; };
-    var V = ventasNorm().filter(function (v) { return enMes(v.f); });
+    var rg = rangoResultado(), ini = rg.d, fin = new Date(rg.h.getFullYear(), rg.h.getMonth(), rg.h.getDate() + 1);
+    var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+    var dias = Math.round((fin - ini) / DAY);
+    var mesCompleto = ini.getDate() === 1 && fin.getDate() === 1 && ((fin.getFullYear() - ini.getFullYear()) * 12 + fin.getMonth() - ini.getMonth()) === 1;
+    // del 1 del mes hasta hoy = el mes en curso: se toman gastos y meta del mes entero y se proyecta a fin de mes
+    var mesEnCurso = ini.getDate() === 1 && ini.getMonth() === hoy.getMonth() && ini.getFullYear() === hoy.getFullYear() && ymd(rg.h) === ymd(hoy);
+    var diasMesCurso = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).getDate();
+    if (mesEnCurso) mesCompleto = true;
+    var factor = mesCompleto ? 1 : dias / 30;               // cuántos "meses" tiene el período
+    var enRango = function (f) { return f && f >= ini && f < fin; };
+    var V = ventasNorm().filter(function (v) { return enRango(v.f); });
     var vs = V.filter(function (v) { return !v.esp; }), es = V.filter(function (v) { return v.esp; });
     var ventas = vs.reduce(function (s, v) { return s + v.total; }, 0), gan = vs.reduce(function (s, v) { return s + v.gan; }, 0), costoMerc = ventas - gan;
     var consumo = es.reduce(function (s, v) { return s + v.costo; }, 0);
-    var egrs = arr(_sheetEgresosNegocio).filter(function (e) { return enMes(fechaDe(e)); });
+    var egrs = arr(_sheetEgresosNegocio).filter(function (e) { return enRango(fechaDe(e)); });
     var egr = egrs.reduce(function (s, e) { return s + (parseFloat(e.total) || 0); }, 0);
     var resultado = gan - egr, final = resultado - consumo;
     var G = {}; egrs.forEach(function (e) { var k = String(e.concepto || e.proveedor || 'Otros').trim() || 'Otros'; G[up(k)] = G[up(k)] || { n: k, v: 0 }; G[up(k)].v += parseFloat(e.total) || 0; });
-    var gastos = Object.keys(G).map(function (k) { return G[k]; }).sort(function (a, b) { return b.v - a.v; }).slice(0, 8);
+    var gastos = Object.keys(G).map(function (k) { return G[k]; }).sort(function (a, b) { return b.v - a.v; }).slice(0, 10);
     var gmax = Math.max.apply(null, gastos.map(function (g) { return g.v; }).concat([1]));
 
-    // gastos fijos (promedio de los 3 meses anteriores si no se cargó uno)
-    var prom3 = 0; (function () { var t = 0; for (var k = 1; k <= 3; k++) { var a = new Date(ini.getFullYear(), ini.getMonth() - k, 1), b = new Date(ini.getFullYear(), ini.getMonth() - k + 1, 1); t += arr(_sheetEgresosNegocio).filter(function (e) { var f = fechaDe(e); return f && f >= a && f < b; }).reduce(function (s, e) { return s + (parseFloat(e.total) || 0); }, 0); } prom3 = t / 3; })();
-    var gfG = parseFloat(lsGet('natanael_ns_gf', '0')) || 0, gf = gfG > 0 ? gfG : prom3, meta = parseFloat(lsGet('natanael_ns_meta', '0')) || 0;
+    // gastos fijos mensuales: el que cargaste, o el promedio mensual de los 90 días anteriores al período
+    var a90 = new Date(ini.getTime() - 90 * DAY);
+    var prom3 = arr(_sheetEgresosNegocio).filter(function (e) { var f = fechaDe(e); return f && f >= a90 && f < ini; }).reduce(function (s, e) { return s + (parseFloat(e.total) || 0); }, 0) / 3;
+    var gfG = parseFloat(lsGet('natanael_ns_gf', '0')) || 0, gfMes = gfG > 0 ? gfG : prom3, gf = gfMes * factor;
+    var metaMes = parseFloat(lsGet('natanael_ns_meta', '0')) || 0, meta = metaMes * factor;
     var margen = ventas > 0 ? gan / ventas : 0, equilibrio = margen > 0 ? gf / margen : 0;
-    var esActual = ST.mes === 0, diaMes = esActual ? ahora.getDate() : new Date(fin.getTime() - DAY).getDate(), diasMes = new Date(ini.getFullYear(), ini.getMonth() + 1, 0).getDate();
-    var proy = esActual && diaMes > 0 ? gan / diaMes * diasMes : gan;
+    var diasProy = mesEnCurso ? diasMesCurso : dias;
+    var enCurso = ini <= hoy && fin > hoy && diasProy > Math.round((hoy - ini) / DAY) + 1, transcurridos = enCurso ? Math.round((hoy - ini) / DAY) + 1 : dias;
+    var proy = enCurso && transcurridos > 0 ? gan / transcurridos * diasProy : gan;
+    var txtPer = (dias === 1 ? fmtD(ini) : fmtD(ini) + ' al ' + fmtD(rg.h)) + ' · ' + dias + ' día' + (dias === 1 ? '' : 's');
+    var txtFactor = mesCompleto ? '' : ' (' + (factor < 1 ? 'proporcional a ' + dias + ' días' : '× ' + factor.toFixed(1) + ' meses') + ')';
+
     var inp = 'background:#0f172a;border:1px solid #334155;border-radius:10px;padding:6px 10px;color:#f1f5f9;font-weight:900;font-size:12px;width:130px;text-align:right;';
-    var fila = function (l, v, c, neg, fuerte) { return '<div style="display:flex;justify-content:space-between;align-items:baseline;padding:7px 0;border-bottom:1px solid #1e293b;' + (fuerte ? 'font-size:14px;' : 'font-size:11px;') + '"><span style="font-weight:' + (fuerte ? 900 : 700) + ';color:' + (fuerte ? '#f1f5f9' : '#94a3b8') + ';">' + l + '</span><span style="font-family:monospace;font-weight:900;color:' + c + ';">' + (neg ? '- ' : '') + m$(Math.abs(v)).replace('-', '') + (v < 0 && !neg ? '' : '') + '</span></div>'; };
-    var sel = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><span style="font-size:9px;font-weight:900;color:#64748b;text-transform:uppercase;">Mes</span>' + opts.map(function (o) { return chip(o.l, ST.mes === o.i, "_nsSet('mes'," + o.i + ")", '#f59e0b'); }).join('') + '</div>';
+    var inpF = 'background:#0f172a;border:1px solid #f59e0b66;border-radius:10px;padding:6px 10px;color:#f1f5f9;font-weight:900;font-size:12px;color-scheme:dark;';
+    var fila = function (l, v, c, neg, fuerte) { return '<div style="display:flex;justify-content:space-between;align-items:baseline;padding:7px 0;border-bottom:1px solid #1e293b;' + (fuerte ? 'font-size:14px;' : 'font-size:11px;') + '"><span style="font-weight:' + (fuerte ? 900 : 700) + ';color:' + (fuerte ? '#f1f5f9' : '#94a3b8') + ';">' + l + '</span><span style="font-family:monospace;font-weight:900;color:' + c + ';">' + (neg ? '- ' : (v < 0 ? '-' : '')) + m$(Math.abs(v)) + '</span></div>'; };
+    var rap = [['hoy', 'Hoy'], ['7', '7 días'], ['30', '30 días'], ['mes', 'Este mes'], ['mesant', 'Mes pasado'], ['anio', 'Este año']];
+    var hoyR = new Date(hoy), esRap = function (k) {
+      var d, h = hoyR;
+      if (k === 'mes') d = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+      else if (k === 'mesant') { d = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1); h = new Date(hoy.getFullYear(), hoy.getMonth(), 0); }
+      else if (k === '7') d = new Date(hoy.getTime() - 6 * DAY); else if (k === '30') d = new Date(hoy.getTime() - 29 * DAY);
+      else if (k === 'anio') d = new Date(hoy.getFullYear(), 0, 1); else d = hoy;
+      return ymd(d) === ymd(ini) && ymd(h) === ymd(rg.h);
+    };
+    var sel = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+      '<span style="font-size:9px;font-weight:900;color:#64748b;text-transform:uppercase;">Desde</span><input type="date" style="' + inpF + '" value="' + ymd(ini) + '" onchange="_nsFecha(\'d\',this.value)">' +
+      '<span style="font-size:9px;font-weight:900;color:#64748b;text-transform:uppercase;">Hasta</span><input type="date" style="' + inpF + '" value="' + ymd(rg.h) + '" onchange="_nsFecha(\'h\',this.value)">' +
+      '<span style="width:6px;"></span>' + rap.map(function (x) { return chip(x[1], esRap(x[0]), "_nsRapido('" + x[0] + "')", '#f59e0b'); }).join('') + '</div>';
     var progreso = function (lbl, val, objetivo, col, pie) {
       var p = objetivo > 0 ? Math.max(0, val / objetivo * 100) : 0;
       return '<div><div style="display:flex;justify-content:space-between;font-size:10px;font-weight:900;"><span style="color:#cbd5e1;">' + lbl + '</span><span style="color:' + col + ';font-family:monospace;">' + pct(p) + '</span></div><div style="height:12px;border-radius:99px;background:#1e293b;overflow:hidden;margin:4px 0;"><div style="height:100%;width:' + Math.min(100, p).toFixed(1) + '%;background:' + col + ';border-radius:99px;"></div></div><div style="font-size:9px;font-weight:700;color:#64748b;">' + pie + '</div></div>';
     };
     return sel +
-      grid(kpi('Ventas', m$(ventas), COL.verde, MESES_L[ini.getMonth()] + ' ' + ini.getFullYear()) + kpi('Ganancia bruta', m$(gan), COL.ambar, ventas > 0 ? pct(margen * 100, 1) + ' de margen' : '') + kpi('Egresos del negocio', m$(egr), COL.rojo, egrs.length + ' movimientos') + kpi('Resultado', m$(resultado), resultado >= 0 ? COL.verde : COL.rojo, 'ganancia bruta - egresos')) +
+      grid(kpi('Ventas', m$(ventas), COL.verde, txtPer) + kpi('Ganancia bruta', m$(gan), COL.ambar, ventas > 0 ? pct(margen * 100, 1) + ' de margen' : '') + kpi('Egresos del negocio', m$(egr), COL.rojo, egrs.length + ' movimiento' + (egrs.length === 1 ? '' : 's')) + kpi('Resultado', m$(resultado), resultado >= 0 ? COL.verde : COL.rojo, 'ganancia bruta - egresos')) +
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px;">' +
-        card(title('Estado de resultados', COL.ambar) +
+        card(title('Estado de resultados', COL.ambar, txtPer) +
           fila('Ventas', ventas, COL.verde) + fila('Costo de la mercadería vendida', costoMerc, COL.gris, true) + fila('= Ganancia bruta', gan, COL.ambar, false, true) +
           fila('Egresos del negocio (gastos)', egr, COL.rojo, true) + fila('= Resultado del negocio', resultado, resultado >= 0 ? COL.verde : COL.rojo, false, true) +
           fila('Consumo propio Casa Erazo (a costo)', consumo, COL.violeta, true) + fila('= Resultado luego del consumo', final, final >= 0 ? COL.verde : COL.rojo, false, true) +
           '<div style="font-size:9px;font-weight:700;color:#64748b;margin-top:8px;">Las ventas a Casa Erazo y los errores de venta no cuentan como ventas. El consumo propio se muestra aparte, a costo.</div>', COL.ambar) +
-        card(title('En qué se fue la plata', COL.rojo, 'Egresos del negocio del mes') + (gastos.length ? '<div style="display:grid;gap:7px;">' + gastos.map(function (g) { return hbar(g.n, g.v, gmax, COL.rojo, m$(g.v) + ' <span style="color:#64748b;">· ' + pct(egr > 0 ? g.v / egr * 100 : 0) + '</span>'); }).join('') + '</div>' : vacio('Sin egresos del negocio este mes')), COL.rojo)  +
+        card(title('En qué se fue la plata', COL.rojo, 'Egresos del negocio del período') + (gastos.length ? '<div style="display:grid;gap:7px;">' + gastos.map(function (g) { return hbar(g.n, g.v, gmax, COL.rojo, m$(g.v) + ' <span style="color:#64748b;">· ' + pct(egr > 0 ? g.v / egr * 100 : 0) + '</span>'); }).join('') + '</div>' : vacio('Sin egresos del negocio en este período')), COL.rojo) +
       '</div>' +
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px;">' +
         card(title('⚖️ Punto de equilibrio', COL.azul, 'Cuánto tenés que vender para cubrir los gastos') +
-          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><span style="font-size:10px;font-weight:800;color:#94a3b8;">Gastos fijos del mes</span><input type="number" min="0" style="' + inp + '" value="' + (gfG > 0 ? gfG : '') + '" placeholder="' + Math.round(prom3) + '" onchange="_nsNum(\'gf\',this.value)"></div>' +
-          '<div style="font-size:9px;font-weight:700;color:#64748b;margin-bottom:10px;">' + (gfG > 0 ? 'Usando el monto que cargaste.' : 'Sin cargar: usa el promedio de egresos de los 3 meses anteriores (' + m$(prom3) + ').') + '</div>' +
-          (margen > 0 && gf > 0 ? progreso('Ventas del mes contra el equilibrio (' + m$(equilibrio) + ')', ventas, equilibrio, ventas >= equilibrio ? COL.verde : COL.azul, ventas >= equilibrio ? '¡Ya cubriste los gastos! Desde acá es ganancia.' : 'Te faltan ' + m$(equilibrio - ventas) + ' en ventas para cubrir los gastos.') : vacio('Falta ganancia o gastos para calcular')), COL.azul) +
-        card(title('🎯 Meta de ganancia', COL.ambar, 'Poné cuánto querés ganar este mes') +
-          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><span style="font-size:10px;font-weight:800;color:#94a3b8;">Meta mensual</span><input type="number" min="0" style="' + inp + '" value="' + (meta > 0 ? meta : '') + '" placeholder="0" onchange="_nsNum(\'meta\',this.value)"></div>' +
-          (meta > 0 ? progreso('Ganancia bruta del mes', gan, meta, gan >= meta ? COL.verde : COL.ambar, esActual ? 'Llevás ' + m$(gan) + ' en ' + diaMes + ' días. A este ritmo cerrás en ' + m$(proy) + (proy >= meta ? ' (llegás a la meta).' : ' (te faltarían ' + m$(meta - proy) + ').') : (gan >= meta ? 'Meta cumplida.' : 'No se llegó: faltaron ' + m$(meta - gan) + '.')) : vacio('Cargá una meta para ver el avance')), COL.ambar) +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><span style="font-size:10px;font-weight:800;color:#94a3b8;">Gastos fijos por mes</span><input type="number" min="0" style="' + inp + '" value="' + (gfG > 0 ? gfG : '') + '" placeholder="' + Math.round(prom3) + '" onchange="_nsNum(\'gf\',this.value)"></div>' +
+          '<div style="font-size:9px;font-weight:700;color:#64748b;margin-bottom:10px;">' + (gfG > 0 ? 'Usando el monto que cargaste' : 'Sin cargar: usa el promedio mensual de egresos de los 90 días anteriores (' + m$(prom3) + ')') + '. Para este período: <b style="color:#cbd5e1;">' + m$(gf) + '</b>' + txtFactor + '.</div>' +
+          (margen > 0 && gf > 0 ? progreso('Ventas del período contra el equilibrio (' + m$(equilibrio) + ')', ventas, equilibrio, ventas >= equilibrio ? COL.verde : COL.azul, ventas >= equilibrio ? '¡Cubriste los gastos! Desde acá es ganancia.' : 'Faltan ' + m$(equilibrio - ventas) + ' en ventas para cubrir los gastos.') : vacio('Falta ganancia o gastos para calcular')), COL.azul) +
+        card(title('🎯 Meta de ganancia', COL.ambar, 'Poné cuánto querés ganar por mes') +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><span style="font-size:10px;font-weight:800;color:#94a3b8;">Meta mensual</span><input type="number" min="0" style="' + inp + '" value="' + (metaMes > 0 ? metaMes : '') + '" placeholder="0" onchange="_nsNum(\'meta\',this.value)"></div>' +
+          (metaMes > 0 ? '<div style="font-size:9px;font-weight:700;color:#64748b;margin-bottom:10px;">Meta para este período: <b style="color:#cbd5e1;">' + m$(meta) + '</b>' + txtFactor + '.</div>' +
+            progreso('Ganancia bruta del período', gan, meta, gan >= meta ? COL.verde : COL.ambar, enCurso ? 'Llevás ' + m$(gan) + ' en ' + transcurridos + ' de ' + diasProy + ' días. A este ritmo cerrás en ' + m$(proy) + (proy >= meta ? ' (llegás a la meta).' : ' (te faltarían ' + m$(meta - proy) + ').') : (gan >= meta ? 'Meta cumplida.' : 'No se llegó: faltaron ' + m$(meta - gan) + '.')) : vacio('Cargá una meta para ver el avance')), COL.ambar) +
       '</div>';
   }
 
