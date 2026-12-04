@@ -10572,6 +10572,8 @@ if (indicator) indicator.classList.remove('hidden');
 
         // →→→ Panel de Control: Top Productos Gramos / Unidad (7d) →→→
         function renderTopProductosDashboard() {
+    if (window._modoCelular) return; // modo celular: sección oculta, no se calcula
+
             const elGramos = document.getElementById('dashTopProductosGramos');
             const elUnidad = document.getElementById('dashTopProductosUnidad');
             if (!elGramos && !elUnidad) return;
@@ -10660,6 +10662,8 @@ if (indicator) indicator.classList.remove('hidden');
         let _gan7dRangoActual = 7;
 
         function renderGanancias7Dias(dias_n) {
+    if (window._modoCelular) return; // modo celular: sección oculta, no se calcula
+
             const canvas = document.getElementById('chartGanancias7d');
             if (!canvas) return;
 
@@ -28256,6 +28260,8 @@ function guardarModalAlertaCompra() {
 }
 
 function revisarAlertasCompra7Dias(){
+    if (window._modoCelular) return; // modo celular: sección oculta, no se calcula
+
     const widget = document.getElementById('widgetComprarStock7d');
     if (!widget) return;
 
@@ -28456,6 +28462,8 @@ if (!window._alertaCompra7dTimer) {
 
 
 function renderAlertaDeudores() {
+    if (window._modoCelular) return; // modo celular: sección oculta, no se calcula
+
     const widget = document.getElementById('widgetDeudores');
     if (!widget) return;
     const clientes = (typeof clientesDB !== 'undefined' ? clientesDB : []) || [];
