@@ -11,7 +11,8 @@
 })();
 </script>
 <style id="modoCelularCSS">
-html.modo-celular .nav-link:not(#btnVentas):not(#btnClientes),
+html.modo-celular .nav-link:not(#btnVentas):not(#btnClientes):not(#btnEstadisticas),
+html.modo-celular #vistaEstadisticas [id^="tabBtn"]:not(#tabBtnProductos),
 html.modo-celular #btnAnalizadorFinanciero,
 html.modo-celular #widgetComprarStock7d,
 html.modo-celular #widgetDeudores,
@@ -8491,6 +8492,13 @@ _sheetEgresosNegocio.forEach(e => {
         window._restaurarSyncIncremental = function() {
             if (!_SYNC_INC_ACTIVO) return;
             try {
+                // Una sola vez por equipo: descartar lo guardado (podía tener filas duplicadas de PAGO VENTAS)
+                // para que el primer pedido traiga todas las hojas completas y limpias.
+                if (!NDB.getItem('natanael_sync_limpieza_dup_v1')) {
+                    NDB.removeItem(_SYNC_INC_KEY);
+                    NDB.setItem('natanael_sync_limpieza_dup_v1', '1');
+                    return;
+                }
                 if (Object.keys(window._syncRawAcumulado || {}).length) return;
                 const txt = NDB.getItem(_SYNC_INC_KEY);
                 if (!txt) return;
@@ -8562,7 +8570,22 @@ _sheetEgresosNegocio.forEach(e => {
                         else { lista.push(firma); if (lista.length > 6) lista.shift(); }
                     }
                 }
-                fusionado = (nuevo.length && !repetida) ? actual.concat(nuevo) : actual;
+                // Además, fila por fila: si una fila nueva ya está entre las últimas recibidas, no se vuelve a agregar
+                // (pasaba con PAGO VENTAS: se pide en las dos tandas del sync y, si se cruzaban, la misma fila
+                // nueva llegaba dos o tres veces y los cobros del día aparecían duplicados).
+                let aAgregar = nuevo;
+                if (nuevo.length && !repetida) {
+                    const cola = actual.slice(Math.max(0, actual.length - (nuevo.length * 4 + 200)));
+                    const vistas = new Set();
+                    cola.forEach(function(r) { try { vistas.add(JSON.stringify(r)); } catch (e) {} });
+                    aAgregar = nuevo.filter(function(r) {
+                        let k = ''; try { k = JSON.stringify(r); } catch (e) { return true; }
+                        if (vistas.has(k)) return false;
+                        vistas.add(k); return true;
+                    });
+                    if (aAgregar.length < nuevo.length && logFn) logFn('🧹 ' + clave + ': ' + (nuevo.length - aAgregar.length) + ' fila(s) repetida(s) descartada(s)', '#fbbf24');
+                }
+                fusionado = (aAgregar.length && !repetida) ? actual.concat(aAgregar) : actual;
                 if (nuevo.length && logFn) logFn('➕ ' + clave + ' incremental: +' + nuevo.length + ' filas (total ' + fusionado.length + ')', '#38bdf8');
             } else {
                 fusionado = nuevo;
@@ -18927,7 +18950,7 @@ if (indicator) indicator.classList.remove('hidden');
         }
 
         function switchStatsTab(tab) {
-            if (window._modoCelular) return; // modo celular: Estadísticas no se calcula
+            if (window._modoCelular && tab !== 'productos') tab = 'productos'; // modo celular: en Estadísticas solo Productos
 
           try {
             if (tab === 'coordPagos' || tab === 'compraCalc') tab = 'hojaRuta'; // pestañas retiradas de Estadisticas
@@ -36674,7 +36697,6 @@ function verDetalleProveedor(tipo, id){
         //  ESTAD?STICAS DE PRODUCTOS
         // →→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→
         function renderEstadisticasProductos() {
-            if (window._modoCelular) return; // modo celular: Estadísticas no se calcula
 
             // Poblar select proveedor (stock por proveedor)
             const selProv = document.getElementById('filtroProveedorStat');
@@ -46572,6 +46594,7 @@ window.spToggleColumnas = function () {
     var orig = window.switchStatsTab;
     if (typeof orig !== 'function' || orig._nsWrapped) return false;
     var nuevo = function (tab) {
+      if (window._modoCelular) tab = 'productos';   // modo celular: solo Productos
       var es = !!RENDER[tab];
       if (!es) { ST.tab = null; var p0 = document.getElementById('tabNuevas'); if (p0) { p0.classList.add('hidden'); p0.style.display = 'none'; } marcarBotones(); return orig.apply(this, arguments); }
       var r = orig.call(this, tab);   // oculta todo lo demás y deja _statsTab = tab
@@ -46599,7 +46622,7 @@ window.spToggleColumnas = function () {
 </script>
 <script id="modoCelularScript">
 (function(){
-  var PERMITIDAS = ['ventas', 'clientes'];
+  var PERMITIDAS = ['ventas', 'clientes', 'estadisticas'];   // en Estadísticas solo la pestaña Productos
   function marcar(){
     try {
       var t = document.getElementById('gan7dTitulo'); var c = t && t.closest('.glass-card'); if (c) c.classList.add('oculto-celular');
