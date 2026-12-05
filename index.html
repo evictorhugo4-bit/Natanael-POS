@@ -5980,6 +5980,8 @@ let itemEditandoId = null;
             const text  = document.getElementById('syncStatusText');
             if (!badge || !icon || !text) return;
             const todos = Object.values(_syncStatus).every(Boolean);
+            // si la última vuelta de pagos / ingresos negocio dio error, el cartel queda en rojo hasta que salga bien
+            if (todos && window._syncErrorEtapa2) return;
             const faltantes = Object.entries(_syncStatus).filter(([,v])=>!v).map(([k])=>({
                 ventas:'Ventas', pagoVentas:'Pago Ventas',
                 ingresosNegocio:'Ing. Negocio', pagoIngresosNegocio:'Pago Ing. Neg.',
@@ -6003,9 +6005,22 @@ let itemEditandoId = null;
                 icon.style.stroke = '#94a3b8';
                 icon.style.animation = 'spin 1s linear infinite';
                 text.textContent = 'Sincronizando...';
+                if (!window._syncGirandoDesde) window._syncGirandoDesde = Date.now();
             }
+            if (todos) window._syncGirandoDesde = 0;
         }
         window.actualizarIndicadorSync = actualizarIndicadorSync;
+        // Si queda girando más de 40 s, el cartel dice qué hoja falta (y el último error si hubo)
+        setInterval(() => {
+            try {
+                const text = document.getElementById('syncStatusText'), badge = document.getElementById('syncStatusBadge');
+                if (!text || !badge || !window._syncGirandoDesde || Object.values(_syncStatus).every(Boolean)) return;
+                if (Date.now() - window._syncGirandoDesde < 40000) return;
+                const falt = Object.entries(_syncStatus).filter(([,v]) => !v).map(([k]) => ({ ventas:'Ventas', pagoVentas:'Pago Ventas', ingresosNegocio:'Ing. Negocio', pagoIngresosNegocio:'Pago Ing. Neg.', productos:'Productos' }[k]));
+                text.textContent = 'Esperando: ' + falt.join(', ');
+                badge.title = 'Hace ' + Math.round((Date.now() - window._syncGirandoDesde) / 1000) + ' s esperando: ' + falt.join(', ') + (window._ultimoErrorSync ? '\nÚltimo error: ' + window._ultimoErrorSync : '');
+            } catch(e) {}
+        }, 5000);
 
         // ↗↗ Un solo 404/500/blip de red de Google NO debe asustar con el cartel
         // rojo: Apps Script a veces tiene hiccups transitorios que se resuelven
@@ -9163,13 +9178,32 @@ _sheetEgresosNegocio.forEach(e => {
             }
             return '';
         };
+        // ↗↗ Pedidos al Apps Script con límite de tiempo: si Google no contesta,
+        // se corta y se reintenta en el próximo ciclo (antes podía quedar esperando
+        // para siempre y el cartel "Sincronizando..." no terminaba nunca). ↗↗
+        function _fetchSync(url, opts, ms) {
+            if (typeof AbortController === 'undefined') return fetch(url, opts);
+            const ctrl = new AbortController();
+            const t = setTimeout(() => ctrl.abort(), ms || 45000);
+            return fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal }))
+                .catch(e => { throw (e && e.name === 'AbortError') ? new Error('Google no respondió en ' + Math.round((ms || 45000) / 1000) + ' s') : e; })
+                .finally(() => clearTimeout(t));
+        }
+        let _syncEnCursoDesde = 0;
+        // Vigilante: si por cualquier motivo una sincronización quedó "en curso" más de 2 minutos, se libera
+        setInterval(() => {
+            if (_syncEnCurso && _syncEnCursoDesde && Date.now() - _syncEnCursoDesde > 120000) {
+                console.warn('Sync trabado más de 2 min: se libera para reintentar');
+                _syncEnCurso = false;
+            }
+        }, 15000);
         async function sincronizarSheets(silencioso = false) {
             // Nunca correr dos syncs en paralelo (ej: el automático de cada 8s
             // se cruza con el que se dispara justo después de guardar una
             // venta). Si eso pasa, la acumulación incremental puede duplicar
             // filas y arruinar sumas como el estado PENDIENTE/MIXTO/FINALIZADO.
             if (_syncEnCurso) return;
-            _syncEnCurso = true;
+            _syncEnCurso = true; _syncEnCursoDesde = Date.now();
             try {
             // Resetear indicador solo en sync completo (no silencioso)
             if (!silencioso) {
@@ -9196,7 +9230,7 @@ _sheetEgresosNegocio.forEach(e => {
                 let resRapido;
                 try {
                     const _syncParams = _paramsSyncIncremental(_CLAVES_SYNC_RAPIDO);
-                    resRapido = await fetch(SHEETS_URL2 + '?modo=rapido&_ts=' + Date.now() + _syncParams, { cache: 'no-store' });
+                    resRapido = await _fetchSync(SHEETS_URL2 + '?modo=rapido&_ts=' + Date.now() + _syncParams, { cache: 'no-store' }, 45000);
                 } catch(netErr) {
                     _log('❌ Error de red: ' + netErr.message, '#f87171');
                     _registrarFalloSync('Error de red: ' + netErr.message);
@@ -9209,7 +9243,8 @@ _sheetEgresosNegocio.forEach(e => {
                 }
                 let dataRapido;
                 try {
-                    dataRapido = JSON.parse(await resRapido.text());
+                    const _txtRapido = await Promise.race([resRapido.text(), new Promise((_, rej) => setTimeout(() => rej(new Error('Google tardó demasiado en mandar los datos')), 45000))]);
+                    dataRapido = JSON.parse(_txtRapido);
                 } catch(parseErr) {
                     _log('❌ Respuesta no es JSON', '#f87171');
                     _registrarFalloSync('Respuesta no es JSON (¿redesplegaste el Apps Script?)');
@@ -9253,7 +9288,7 @@ _sheetEgresosNegocio.forEach(e => {
                 const _debeSyncSecundario = !silencioso || (Date.now() - _ultimoSyncSecundario) >= _INTERVALO_SYNC_SECUNDARIO;
                 if (_debeSyncSecundario) {
                 _ultimoSyncSecundario = Date.now();
-                fetch(SHEETS_URL2 + '?modo=secundario&_ts=' + Date.now() + _paramsSyncIncremental(_CLAVES_SYNC_SECUNDARIO), { cache: 'no-store' }).then(r => r.json()).then(dataSecundario => {
+                _fetchSync(SHEETS_URL2 + '?modo=secundario&_ts=' + Date.now() + _paramsSyncIncremental(_CLAVES_SYNC_SECUNDARIO), { cache: 'no-store' }, 60000).then(r => r.json()).then(dataSecundario => {
                     if (!dataSecundario.ok) {
                         // No trajo datos válidos, pero el intento terminó: no dejar el
                         // cartel de "Sincronizando..." pegado para siempre por esto.
@@ -10012,6 +10047,8 @@ if (indicator) indicator.classList.remove('hidden');
 
             } catch(e) {
                 console.error('Sync Sheets error:', e);
+                window._ultimoErrorSync = new Date().toLocaleTimeString('es-AR') + ' · ' + (e && e.message);
+                if (typeof mostrarIndicadorError === 'function') mostrarIndicadorError('Error al procesar los datos: ' + (e && e.message) + (e && e.stack ? ' | ' + String(e.stack).split('\n')[1] : ''));
                 const panel = document.getElementById('syncDebugPanel');
                 if (panel) {
                     const line = document.createElement('div');
@@ -10385,8 +10422,15 @@ if (indicator) indicator.classList.remove('hidden');
                 }
                 // Guardar caché fresco con todos los datos secundarios
                 if (typeof _guardarCache === 'function') _guardarCache();
+                if (window._syncErrorEtapa2) { window._syncErrorEtapa2 = false; actualizarIndicadorSync(); }
             } catch(e) {
                 console.error('Error procesando datos secundarios:', e);
+                try {
+                    window._ultimoErrorSync = new Date().toLocaleTimeString('es-AR') + ' · etapa 2 · ' + (e && e.message);
+                    window._syncErrorEtapa2 = true;
+                    _syncStatus.pagoVentas = true; _syncStatus.ingresosNegocio = true; _syncStatus.pagoIngresosNegocio = true;
+                    if (typeof mostrarIndicadorError === 'function') mostrarIndicadorError('Error al procesar pagos / ingresos negocio: ' + (e && e.message) + (e && e.stack ? ' | ' + String(e.stack).split('\n')[1] : ''));
+                } catch(_e) {}
                 try {
                     const panel = document.getElementById('syncDebugPanel');
                     if (panel) {
