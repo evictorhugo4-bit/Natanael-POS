@@ -8087,8 +8087,8 @@ _sheetEgresosNegocio.forEach(e => {
                 }
             }
         }
-        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbyT8KOuBXX8-OzmPqtzenw6IanfQLPeVUq0ONUiV8NXs6QNJyKpTMbj8JbOdmN6om3K/exec';
-        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbyT8KOuBXX8-OzmPqtzenw6IanfQLPeVUq0ONUiV8NXs6QNJyKpTMbj8JbOdmN6om3K/exec';
+        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbxVVAkHQkEqS4X8jmfrAl24PlWXlb-2aZINiqgfeBAC6TQ18FDOJ46-iX-8jAGC_wK-/exec';
+        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbxVVAkHQkEqS4X8jmfrAl24PlWXlb-2aZINiqgfeBAC6TQ18FDOJ46-iX-8jAGC_wK-/exec';
         // ↗↗ COLA DE ENV?OS PENDIENTES ↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗
         // Cuando no hay internet, los POSTs se guardan en NDB.
         // Al recuperar conexión se reenvían automáticamente.
@@ -9195,7 +9195,7 @@ _sheetEgresosNegocio.forEach(e => {
             for (k in row) {
                 if (!Object.prototype.hasOwnProperty.call(row, k)) continue;
                 var kk = String(k).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
-                if (kk.indexOf('VENC') === -1) continue;
+                if (!/VENC|(^|[^A-Z])VTO|CADUC|EXPIR/.test(kk)) continue;
                 v = row[k];
                 if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();
             }
@@ -22050,10 +22050,49 @@ function poblarSelectsInv() {
                 : `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
         }
 
+        // ↗↗ Lector de fechas de VENCIMIENTO: acepta lo que se suele escribir a mano en el Sheet
+        // 15/03/2027 · 15/3/27 · 15-03-2027 · 15.03.2027 · 03/2027 · 3/27 (mes/año) · 2027-03-15 · 2027-03 ·
+        // MARZO 2027 · MAR-27 · número de serie de Google Sheets. Devuelve 'AAAA-MM-DD' o '' si no se puede leer.
+        // Mes/año sin día → último día de ese mes. ↗↗
+        window._vencAInput = function(v) {
+            if (v === null || v === undefined) return '';
+            if (v instanceof Date) return isNaN(v.getTime()) ? '' : v.getFullYear() + '-' + String(v.getMonth()+1).padStart(2,'0') + '-' + String(v.getDate()).padStart(2,'0');
+            let t = String(v).trim().toUpperCase();
+            if (!t) return '';
+            const pad = n => String(n).padStart(2, '0');
+            const ok = (y, m, d) => {
+                y = +y; m = +m; d = +d;
+                if (y < 100) y += 2000;
+                if (!(m >= 1 && m <= 12) || y < 1990 || y > 2200) return '';
+                const ult = new Date(y, m, 0).getDate();
+                if (!d) d = ult;
+                if (d < 1 || d > ult) return '';
+                return y + '-' + pad(m) + '-' + pad(d);
+            };
+            let m;
+            if ((m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return ok(m[1], m[2], m[3]);
+            if ((m = t.match(/^(\d{4})[-\/](\d{1,2})$/))) return ok(m[1], m[2], 0);
+            if ((m = t.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2}|\d{4})(?:\D|$)/))) return ok(m[3], m[2], m[1]);
+            if ((m = t.match(/^(\d{1,2})[\/\-.](\d{4})$/))) return ok(m[2], m[1], 0);
+            if ((m = t.match(/^(\d{1,2})[\/\-.](\d{2})$/))) return ok(m[2], m[1], 0);       // 03/27 = marzo 2027
+            if ((m = t.match(/^\d{5}(\.\d+)?$/))) {                                         // número de serie de Sheets
+                const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(+t) * 86400000);
+                return ok(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+            }
+            const MES = { ENE:1, FEB:2, MAR:3, ABR:4, MAY:5, JUN:6, JUL:7, AGO:8, SEP:9, SET:9, OCT:10, NOV:11, DIC:12, JAN:1, APR:4, AUG:8, DEC:12 };
+            if ((m = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/^(?:(\d{1,2})[\s\/\-.]*(?:DE\s+)?)?([A-Z]{3})[A-Z]*\.?[\s\/\-.]*(?:DE\s+|DEL\s+)?(\d{2}|\d{4})$/))) {
+                if (MES[m[2]]) return ok(m[3], MES[m[2]], m[1] || 0);
+            }
+            const iso = fechaSheetToInputValue(t, false);
+            return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? ok(iso.slice(0,4), iso.slice(5,7), iso.slice(8,10)) : '';
+        };
+
         function normalizarVencimientoProducto(p) {
             if (!p || typeof p !== 'object') return p;
             const raw = p.fechaVencimiento || p['FECHA VENCIMIENTO'] || p['FECHA_VENCIMIENTO'] || p.vencimiento || p['VENCIMIENTO'] || '';
-            const input = fechaSheetToInputValue(raw, true);
+            const _vi = window._vencAInput(raw);
+            const input = _vi ? _vi + 'T00:00' : '';
+            if (raw && !_vi) p._vencSinLeer = String(raw);
             if (input) {
                 p.vencimiento = input;
                 p.fechaVencimiento = input;
@@ -44326,7 +44365,7 @@ window.spToggleColumnas = function () {
         agregarDelCampo();
         var cambios = [];
         var vencNuevo = $('selVencCompra').value || '';
-        var vencAct = fechaSheetToInputValue(prod.fechaVencimiento || prod.vencimiento || '', false) || '';
+        var vencAct = window._vencAInput(prod.fechaVencimiento || prod.vencimiento || '') || '';
         var cambioV = vencNuevo !== vencAct;
         var cambioC = lista.join(',') !== lis(prod.codigos || prod.codigo).join(',');
         var baseTxt = String($('selCostoCompra').value || '').trim();
@@ -44419,7 +44458,17 @@ window.spToggleColumnas = function () {
             prodSel = _sheetProductos[idx] || null;
             lista = prodSel ? lis(prodSel.codigos || prodSel.codigo) : [];
             var v = $('selVencCompra');
-            if (v) v.value = prodSel ? fechaSheetToInputValue(prodSel.fechaVencimiento || prodSel.vencimiento || _vencUltimaCompra(prodSel), false) : '';
+            var _rawV = prodSel ? (prodSel.fechaVencimiento || prodSel.vencimiento || _vencUltimaCompra(prodSel) || '') : '';
+            if (v) v.value = window._vencAInput(_rawV);
+            try {
+                var av = document.getElementById('selVencCompraAviso');
+                if (!av && v) { av = document.createElement('div'); av.id = 'selVencCompraAviso'; av.style.cssText = 'font-size:10px;font-weight:800;margin-top:4px;'; v.insertAdjacentElement('afterend', av); }
+                if (av) {
+                    if (_rawV && !v.value) { av.style.color = '#f87171'; av.textContent = '⚠ En el Sheet dice "' + _rawV + '" y no se pudo leer como fecha. Cargala acá y se corrige sola.'; }
+                    else if (v.value && !(prodSel.fechaVencimiento || prodSel.vencimiento)) { av.style.color = '#94a3b8'; av.textContent = 'Tomado de la última compra de este producto.'; }
+                    else av.textContent = '';
+                }
+            } catch (e) {}
             var k = $('selCostoCompra');
             if (k) { var cb = prodSel ? _costoBaseProveedor(prodSel) : 0; k.value = cb > 0 ? r2(cb) : ''; }
             var n = $('selCodigoNuevoCompra'); if (n) n.value = '';
