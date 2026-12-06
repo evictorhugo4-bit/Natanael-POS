@@ -8089,8 +8089,8 @@ _sheetEgresosNegocio.forEach(e => {
                 }
             }
         }
-        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbz67J71lRwgBTdmZYA9JE64mWnPizJ31VaXLsd6WKHrO3nHinGidsYFZ19blzF10GAp/exec';
-        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbz67J71lRwgBTdmZYA9JE64mWnPizJ31VaXLsd6WKHrO3nHinGidsYFZ19blzF10GAp/exec';
+        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbxy9s44fPEgEjvZj_pYZ3mRU_P6S6niM2xkccOzZM1lwdo5hWSYAxfOOY5rI6heDIG2/exec';
+        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbxy9s44fPEgEjvZj_pYZ3mRU_P6S6niM2xkccOzZM1lwdo5hWSYAxfOOY5rI6heDIG2/exec';
         // ↗↗ COLA DE ENV?OS PENDIENTES ↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗
         // Cuando no hay internet, los POSTs se guardan en NDB.
         // Al recuperar conexión se reenvían automáticamente.
@@ -23244,6 +23244,9 @@ cargarOpcionesProducto();
                 })(),
             };
 
+            // ¿Vació a propósito la fecha de vencimiento? (solo entonces se borra en el Sheet)
+            const _vencAntesForm = (index !== '-1' && _sheetProductos[index]) ? String(_sheetProductos[index].vencimiento || _sheetProductos[index].fechaVencimiento || '').trim() : '';
+            const _borrarVencForm = !String(data.vencimiento || data.fechaVencimiento || '').trim() && !!_vencAntesForm;
             if (index === '-1') {
                 const existe = _sheetProductos.some(p => p.nombre.toLowerCase() === data.nombre.toLowerCase());
                 if (existe) { mostrarToast(`Ya existe un producto llamado "${data.nombre}"`, 'error'); return; }
@@ -23273,6 +23276,7 @@ cargarOpcionesProducto();
                 departamento: data.depto,
                 vencimiento: _vencParaSheet(data.vencimiento),
                 fechaVencimiento: _vencParaSheet(data.fechaVencimiento),
+                borrarVencimiento: _borrarVencForm,
                 minimoCategoria: (data.minimo != null ? data.minimo : data.stockMin) || 0,
                 stock1: data.stock,
                 stockComienzo: data.stockInicio,
