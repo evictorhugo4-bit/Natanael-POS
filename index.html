@@ -1378,6 +1378,12 @@ input[type="file"], input.inputOculto { display:block !important; position:fixed
                     </button>
                 </div>
             </div>
+            <!-- ↗↗ Atajos del panel: Comida Familiar (egreso) y Pago de cliente ↗↗ -->
+            <div id="panelAtajos" style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:4px;">
+                <button type="button" onclick="abrirComidaFamiliar()" style="display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:12px;background:#f59e0b;color:#111827;font-size:12px;font-weight:900;text-transform:uppercase;border:0;cursor:pointer;">🍽️ Comida Familiar</button>
+                <button type="button" onclick="abrirPagoClientePanel()" style="display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:12px;background:#0ea5e9;color:#0b1220;font-size:12px;font-weight:900;text-transform:uppercase;border:0;cursor:pointer;">💵 Pago de Cliente</button>
+                <button type="button" onclick="abrirAFavorPanel()" style="display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:12px;background:#10b981;color:#06281e;font-size:12px;font-weight:900;text-transform:uppercase;border:0;cursor:pointer;">✅ A Favor</button>
+            </div>
 
             <!-- GANANCIAS ULTIMOS X DIAS -->
             <div class="glass-card p-5 rounded-[2rem] bg-gradient-to-br from-slate-800 to-slate-900 kpi-card kpi-glow-violet" data-wm="📊" style="position:relative;z-index:1;">
@@ -5452,10 +5458,7 @@ CONFIRMAR PAGO
             <div class="flex-1 flex flex-col md:flex-row overflow-hidden">
                 <div class="flex-1 p-6 overflow-y-auto custom-scrollbar border-r border-slate-700 space-y-6">
                     <div class="space-y-2 relative">
-                        <div style="display:flex;align-items:center;gap:12px;">
-                            <label class="text-[10px] font-black text-emerald-500 uppercase tracking-widest italic">Cliente</label>
-                            <button type="button" id="btnPagoClienteVenta" onclick="abrirPagoClienteVenta()" style="display:none;align-items:center;gap:6px;padding:5px 14px;border-radius:10px;background:#059669;color:#fff;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.05em;border:0;cursor:pointer;">💵 Pago</button>
-                        </div>
+                        <label class="text-[10px] font-black text-emerald-500 uppercase tracking-widest italic">Cliente</label>
                         <div class="relative flex items-center">
                           <input type="text" id="inputCliente" placeholder="Buscar cliente existente..." autocomplete="off" oninput="manejarClienteVentaInput(this.value)" onfocus="filtrarClientesVenta(this.value);actualizarPosicionClearCliente()" onblur="setTimeout(()=>{ 
  validarClienteVentaInput(false);
@@ -46797,87 +46800,237 @@ window.spToggleColumnas = function () {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
 </script>
-<script id="pagoClienteVentaScript">
-// ↗↗ PAGO DESDE "REGISTRAR VENTA": con el cliente elegido aparece "💵 Pago". Abre el mismo Pago rápido
-// de Clientes, pero solo con las VENTAS que debe (se registra en PAGO VENTAS, de la más vieja a la más nueva).
-// Al terminar se queda en la venta y se actualiza el cartel de deuda. ↗↗
+<script id="atajosPanelScript">
+// ↗↗ ATAJOS DEL PANEL DE CONTROL
+// 1) COMIDA FAMILIAR: monto → fila en EGRESOS: FECHA (ahora) · ESTADO FINALIZADO · SUPER CATEGORIA y CATEGORIA
+//    "COMIDA FAMILIAR" · SUBCATEGORIA "BLOQUE 1" · FORMA DE PAGO EFECTIVO · MONTO, PAGO EFECTIVO y PAGO TOTAL = monto · PAGO CREDITO 0
+// 2) PAGO DE CLIENTE: cliente + monto → PAGO VENTAS (mismo reparto que el Pago rápido de Clientes, solo ventas,
+//    de la más vieja a la más nueva). Al guardar vuelve al Panel de control. ↗↗
 (function(){
-  var ESPECIALES = ['PUBLICO GENERAL', 'CASA ERAZO', 'ERROR VENTAS', 'ERROR VENTA'];
-  function clienteActual() {
-    var nom = String((document.getElementById('inputCliente') || {}).value || '').trim().toUpperCase();
-    if (!nom || ESPECIALES.indexOf(nom) !== -1) return null;
-    try { return (clientesDB || []).find(function(x){ return String(x.nombre || '').trim().toUpperCase() === nom; }) || null; } catch (e) { return null; }
+  var CAJA = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;padding:14px;';
+  var TARJ = 'background:var(--s-900,#0f172a);border:1px solid var(--s-700,#334155);border-radius:20px;width:100%;max-width:400px;padding:20px;display:grid;gap:14px;';
+  var LBL = 'font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.06em;';
+  var INP = 'width:100%;background:#0b1220;border:1.5px solid #334155;border-radius:12px;padding:12px 14px;color:#f8fafc;font-size:18px;font-weight:900;outline:none;';
+  var BTN = 'flex:1;padding:12px;border-radius:12px;font-size:12px;font-weight:900;text-transform:uppercase;border:0;cursor:pointer;';
+  function modal(id, html) {
+    var m = document.getElementById(id);
+    if (!m) {
+      m = document.createElement('div'); m.id = id; m.style.cssText = CAJA;
+      m.addEventListener('mousedown', function(e){ if (e.target === m) m.style.display = 'none'; });
+      document.body.appendChild(m);
+    }
+    m.innerHTML = '<div style="' + TARJ + '">' + html + '</div>';
+    m.style.display = 'flex';
+    return m;
   }
-  function actualizarBoton() {
-    var b = document.getElementById('btnPagoClienteVenta'); if (!b) return;
-    b.style.display = clienteActual() ? 'inline-flex' : 'none';
-  }
-  window._actualizarBotonPagoVenta = actualizarBoton;
+  function cerrar(id) { var m = document.getElementById(id); if (m) m.style.display = 'none'; }
+  window._cerrarAtajo = cerrar;
+  function fmt(n) { return (window.Utils && Utils.fmt) ? Utils.fmt(n) : String(n); }
+  function num(v) { var t = String(v == null ? '' : v).trim(); if (t.indexOf(',') !== -1) t = t.replace(/\./g, '').replace(',', '.'); return parseFloat(t) || 0; }
 
-  var _desdeVenta = false, _prevDetalle = null, _confirmando = false;
-  window.abrirPagoClienteVenta = function() {
-    var c = clienteActual();
-    if (!c) { mostrarToast('Elegí un cliente primero', 'error'); return; }
-    _desdeVenta = true;
-    try { _prevDetalle = clienteDetalleId; clienteDetalleId = c.id; } catch (e) {}
-    // Abrir el pago SIN cerrar la ventana de la venta (normalmente abrir un modal cierra los demás)
-    var _tm = window.toggleModal;
-    window.toggleModal = function(id, show) {
-      if (id === 'modalPagoRapido' && show) { var el = document.getElementById(id); if (el) el.classList.add('modal-active'); return; }
-      return _tm.apply(this, arguments);
-    };
-    try { abrirPagoRapido(); } finally { window.toggleModal = _tm; }
+  // ---------- 1) COMIDA FAMILIAR ----------
+  window.abrirComidaFamiliar = function() {
+    modal('modalComidaFamiliar',
+      '<div style="display:flex;justify-content:space-between;align-items:center;"><div style="font-size:16px;font-weight:900;color:#fbbf24;text-transform:uppercase;">🍽️ Comida Familiar</div>' +
+      '<button type="button" onclick="_cerrarAtajo(\'modalComidaFamiliar\')" style="width:34px;height:34px;border-radius:10px;background:#1e293b;color:#cbd5e1;border:1px solid #334155;font-weight:900;cursor:pointer;">✕</button></div>' +
+      '<div style="font-size:10px;color:#94a3b8;font-weight:700;">Se registra en EGRESOS · Efectivo · Bloque 1 · Finalizado</div>' +
+      '<div><div style="' + LBL + 'color:#fbbf24;margin-bottom:6px;">Monto</div><input id="cfMonto" type="number" min="0" step="any" inputmode="decimal" placeholder="$0" style="' + INP + '" onkeydown="if(event.key===\'Enter\')guardarComidaFamiliar()"></div>' +
+      '<div style="display:flex;gap:10px;"><button type="button" onclick="_cerrarAtajo(\'modalComidaFamiliar\')" style="' + BTN + 'background:#1e293b;color:#cbd5e1;">Cancelar</button>' +
+      '<button type="button" id="cfGuardar" onclick="guardarComidaFamiliar()" style="' + BTN + 'background:#f59e0b;color:#111827;">Guardar</button></div>');
+    setTimeout(function(){ var i = document.getElementById('cfMonto'); if (i) i.focus(); }, 50);
+  };
+  var _cfGuardando = false;
+  window.guardarComidaFamiliar = async function() {
+    if (_cfGuardando) return;
+    var monto = num((document.getElementById('cfMonto') || {}).value);
+    if (!(monto > 0)) { mostrarToast('Poné un monto', 'error'); return; }
+    _cfGuardando = true;
     try {
-      // solo ventas (no préstamos de Ingresos negocio)
-      _pagoRapidoPendientes = (_pagoRapidoPendientes || []).filter(function(p){ return p.tipo === 'venta'; });
-      var total = _pagoRapidoPendientes.reduce(function(s, p){ return s + p.saldo; }, 0);
-      var el = document.getElementById('pagoRapidoDeudaTotal'); if (el) el.textContent = '$' + Utils.fmt(total);
-      var m = document.getElementById('modalPagoRapido'); if (m) m.style.setProperty('z-index', '2147483000', 'important');
-      setTimeout(function(){ var i = document.getElementById('pagoRapidoMonto'); if (i) i.focus(); }, 100);
-      if (!_pagoRapidoPendientes.length) mostrarToast(c.nombre + ' no tiene ventas pendientes de pago', 'error');
-    } catch (e) { console.warn('pago desde venta', e); }
+      var ahora = new Date(), id = Utils.genId(), f = fechaSheet(ahora);
+      var cuerpo = {
+        tipo: 'egreso', numeroEgreso: id, idRegistro: id, id: id, idGrupo: id,
+        IDEGRESOS: id, ID_GASTOS: id, Id_Gastos: id,
+        fecha: f, fechaISO: ahora.toISOString(),
+        estado: 'FINALIZADO',
+        supercategoria: 'COMIDA FAMILIAR', categoria: 'COMIDA FAMILIAR',
+        subcategoria: 'BLOQUE 1', SUBCATEGORIA: 'BLOQUE 1',
+        detalle: '', genero: '',
+        formaPago: 'EFECTIVO',
+        monto: monto, pagoTotal: monto, pagoEfectivo: monto, pagoCredito: 0
+      };
+      cerrar('modalComidaFamiliar');
+      fetchSheets({ method: 'POST', body: JSON.stringify(cuerpo) });
+      // se ve al instante en la app (la sincronización lo confirma después)
+      try {
+        (window._sheetEgresos || _sheetEgresos).push({ id: id, idSheet: id, fecha: f, fechaISO: f, proveedor: 'COMIDA FAMILIAR', supercategoria: 'COMIDA FAMILIAR', concepto: 'COMIDA FAMILIAR', categoria: 'COMIDA FAMILIAR', subcategoria: 'BLOQUE 1', detalle: '', total: monto, efectivo: monto, credito: 0, estado: 'FINALIZADO', formaPago: 'EFECTIVO', items: [] });
+      } catch (e) {}
+      mostrarToast('✅ Comida Familiar de $' + fmt(monto) + ' registrada en Egresos');
+      try { if (typeof calcularWidgetGastoFamiliar === 'function') calcularWidgetGastoFamiliar(); } catch (e) {}
+      try { if (typeof actualizarResumenCaja === 'function') actualizarResumenCaja(); } catch (e) {}
+    } finally { _cfGuardando = false; }
   };
 
-  function terminar() {
-    if (!_desdeVenta) return;
-    _desdeVenta = false;
-    // Sin ficha de cliente abierta: así, al terminar el pago, NO se abre el detalle del cliente (se queda en la venta)
-    try { clienteDetalleId = null; } catch (e) {}
-    var m = document.getElementById('modalPagoRapido'); if (m) m.style.removeProperty('z-index');
+  // ---------- 2) PAGO DE CLIENTE ----------
+  var ESPECIALES = ['PUBLICO GENERAL', 'CASA ERAZO', 'ERROR VENTAS', 'ERROR VENTA'];
+  function clientePorNombre(n) {
+    n = String(n || '').trim().toUpperCase();
+    if (!n || ESPECIALES.indexOf(n) !== -1) return null;
+    try { return (clientesDB || []).find(function(x){ return String(x.nombre || '').trim().toUpperCase() === n; }) || null; } catch (e) { return null; }
   }
-  function envolver() {
-    if (typeof window.confirmarPagoRapido !== 'function' || typeof window.renderCarrito !== 'function') return setTimeout(envolver, 400);
-    if (window.confirmarPagoRapido._pv) return;
-    var orig = window.confirmarPagoRapido;
-    var nuevo = async function() {
-      if (!_desdeVenta) return orig.apply(this, arguments);
-      var monto = parseFloat((document.getElementById('pagoRapidoMonto') || {}).value) || 0;
-      var r;
-      _confirmando = true;
-      try { r = await orig.apply(this, arguments); } finally { _confirmando = false; }
-      // si el pago se hizo (el modal se cerró), volver a la venta y refrescar la deuda
-      var m = document.getElementById('modalPagoRapido');
-      var cerrado = m && !m.classList.contains('modal-active');
-      if (cerrado || monto <= 0) {
-        terminar();
-        try { if (typeof renderClientes === 'function') renderClientes(); } catch (e) {}
-        try { renderCarrito(); } catch (e) {}
-      }
+  // Calcula las ventas pendientes del cliente con la misma lógica del Pago rápido, sin mostrar esa ventana
+  function pendientesVentas(c) {
+    var prev = null; try { prev = clienteDetalleId; clienteDetalleId = c.id; } catch (e) {}
+    var _tm = window.toggleModal;
+    window.toggleModal = function(id, show) { if (id === 'modalPagoRapido') return; return _tm.apply(this, arguments); };
+    try { abrirPagoRapido(); } finally { window.toggleModal = _tm; try { clienteDetalleId = prev; } catch (e) {} }
+    var lista = (_pagoRapidoPendientes || []).filter(function(p){ return p.tipo === 'venta'; });
+    _pagoRapidoPendientes = lista;
+    return lista;
+  }
+  window.abrirPagoClientePanel = function() {
+    var nombres = [];
+    try { nombres = (clientesDB || []).map(function(c){ return String(c.nombre || '').trim(); }).filter(function(n){ return n && ESPECIALES.indexOf(n.toUpperCase()) === -1; }).sort(); } catch (e) {}
+    modal('modalPagoClientePanel',
+      '<div style="display:flex;justify-content:space-between;align-items:center;"><div style="font-size:16px;font-weight:900;color:#38bdf8;text-transform:uppercase;">💵 Pago de Cliente</div>' +
+      '<button type="button" onclick="_cerrarAtajo(\'modalPagoClientePanel\')" style="width:34px;height:34px;border-radius:10px;background:#1e293b;color:#cbd5e1;border:1px solid #334155;font-weight:900;cursor:pointer;">✕</button></div>' +
+      '<div><div style="' + LBL + 'color:#38bdf8;margin-bottom:6px;">Cliente</div><input id="pcCliente" list="pcClientesLista" autocomplete="off" placeholder="Escribí el nombre..." style="' + INP + 'font-size:15px;text-transform:uppercase;" oninput="_pcMostrarDeuda()" onchange="_pcMostrarDeuda()">' +
+      '<datalist id="pcClientesLista">' + nombres.map(function(n){ return '<option value="' + n.replace(/"/g, '&quot;') + '">'; }).join('') + '</datalist>' +
+      '<div id="pcClienteInfo" style="display:none;align-items:center;gap:12px;margin-top:10px;padding:10px;border-radius:14px;background:#0b1220;border:1px solid #334155;">' +
+        '<div id="pcFoto" style="width:64px;height:64px;border-radius:14px;overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:rgba(14,165,233,.12);border:1px solid rgba(14,165,233,.35);color:#38bdf8;font-size:26px;font-weight:900;"></div>' +
+        '<div style="min-width:0;"><div id="pcNombre" style="font-size:14px;font-weight:900;color:#f8fafc;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>' +
+        '<div id="pcDeuda" style="font-size:11px;font-weight:900;margin-top:3px;color:#64748b;"></div></div>' +
+      '</div></div>' +
+      '<div><div style="' + LBL + 'color:#38bdf8;margin-bottom:6px;">Monto</div><input id="pcMonto" type="number" min="0" step="any" inputmode="decimal" placeholder="$0" style="' + INP + '" onkeydown="if(event.key===\'Enter\')guardarPagoClientePanel()"></div>' +
+      '<div style="font-size:10px;color:#94a3b8;font-weight:700;">Se registra en PAGO VENTAS, de la venta más vieja a la más nueva.</div>' +
+      '<div style="display:flex;gap:10px;"><button type="button" onclick="_cerrarAtajo(\'modalPagoClientePanel\')" style="' + BTN + 'background:#1e293b;color:#cbd5e1;">Cancelar</button>' +
+      '<button type="button" onclick="guardarPagoClientePanel()" style="' + BTN + 'background:#0ea5e9;color:#0b1220;">Guardar</button></div>');
+    setTimeout(function(){ var i = document.getElementById('pcCliente'); if (i) i.focus(); }, 50);
+  };
+  window._pcMostrarDeuda = function() {
+    var el = document.getElementById('pcDeuda'); if (!el) return;
+    var c = clientePorNombre((document.getElementById('pcCliente') || {}).value);
+    var info = document.getElementById('pcClienteInfo'), fo = document.getElementById('pcFoto'), no = document.getElementById('pcNombre');
+    if (!c) { el.style.color = '#64748b'; el.textContent = ''; if (info) info.style.display = 'none'; return; }
+    // foto del cliente (la misma que en Clientes); si no tiene, su inicial
+    if (info) info.style.display = 'flex';
+    if (no) no.textContent = c.nombre;
+    if (fo) {
+      var ini = String(c.nombre || '?').trim().charAt(0).toUpperCase();
+      fo.innerHTML = '';
+      if (c.foto) {
+        var im = document.createElement('img');
+        im.src = (typeof driveUrl === 'function') ? driveUrl(c.foto) : c.foto;
+        im.alt = ''; im.style.cssText = 'width:100%;height:100%;object-fit:cover;';
+        im.onerror = function(){ fo.textContent = ini; };
+        fo.appendChild(im);
+      } else fo.textContent = ini;
+    }
+    try {
+      var pend = pendientesVentas(c), tot = pend.reduce(function(s, p){ return s + p.saldo; }, 0);
+      el.style.color = tot > 0.5 ? '#f87171' : '#34d399';
+      el.textContent = tot > 0.5 ? ('Debe $' + fmt(Math.round(tot * 100) / 100) + ' en ventas') : 'No debe ventas';
+    } catch (e) { el.textContent = ''; }
+  };
+  // Foto del cliente (la misma que en Clientes) dentro de un contenedor; si no tiene, su inicial
+  function pintarFoto(fo, c) {
+    if (!fo) return;
+    var ini = String((c && c.nombre) || '?').trim().charAt(0).toUpperCase();
+    fo.innerHTML = '';
+    if (c && c.foto) {
+      var im = document.createElement('img');
+      im.src = (typeof driveUrl === 'function') ? driveUrl(c.foto) : c.foto;
+      im.alt = ''; im.style.cssText = 'width:100%;height:100%;object-fit:cover;';
+      im.onerror = function(){ fo.textContent = ini; };
+      fo.appendChild(im);
+    } else fo.textContent = ini;
+  }
+  window._pintarFotoCliente = pintarFoto;
+
+  // ---------- 3) A FAVOR: elegir cliente → abre el módulo "Monto A Favor" de Clientes ----------
+  window.abrirAFavorPanel = function() {
+    var nombres = [];
+    try { nombres = (clientesDB || []).map(function(c){ return String(c.nombre || '').trim(); }).filter(function(n){ return n && ESPECIALES.indexOf(n.toUpperCase()) === -1; }).sort(); } catch (e) {}
+    modal('modalAFavorPanel',
+      '<div style="display:flex;justify-content:space-between;align-items:center;"><div style="font-size:16px;font-weight:900;color:#34d399;text-transform:uppercase;">✅ A Favor del cliente</div>' +
+      '<button type="button" onclick="_cerrarAtajo(\'modalAFavorPanel\')" style="width:34px;height:34px;border-radius:10px;background:#1e293b;color:#cbd5e1;border:1px solid #334155;font-weight:900;cursor:pointer;">✕</button></div>' +
+      '<div><div style="' + LBL + 'color:#34d399;margin-bottom:6px;">Cliente</div><input id="afCliente" list="afClientesLista" autocomplete="off" placeholder="Escribí el nombre..." style="' + INP + 'font-size:15px;text-transform:uppercase;" oninput="_afMostrar()" onchange="_afMostrar()" onkeydown="if(event.key===\'Enter\')continuarAFavorPanel()">' +
+      '<datalist id="afClientesLista">' + nombres.map(function(n){ return '<option value="' + n.replace(/"/g, '&quot;') + '">'; }).join('') + '</datalist>' +
+      '<div id="afInfo" style="display:none;align-items:center;gap:12px;margin-top:10px;padding:10px;border-radius:14px;background:#0b1220;border:1px solid #334155;">' +
+        '<div id="afFoto" style="width:64px;height:64px;border-radius:14px;overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.35);color:#34d399;font-size:26px;font-weight:900;"></div>' +
+        '<div style="min-width:0;"><div id="afNombre" style="font-size:14px;font-weight:900;color:#f8fafc;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>' +
+        '<div id="afSaldo" style="font-size:11px;font-weight:900;margin-top:3px;color:#34d399;"></div></div>' +
+      '</div></div>' +
+      '<div style="display:flex;gap:10px;"><button type="button" onclick="_cerrarAtajo(\'modalAFavorPanel\')" style="' + BTN + 'background:#1e293b;color:#cbd5e1;">Cancelar</button>' +
+      '<button type="button" onclick="continuarAFavorPanel()" style="' + BTN + 'background:#10b981;color:#06281e;">Continuar</button></div>');
+    setTimeout(function(){ var i = document.getElementById('afCliente'); if (i) i.focus(); }, 50);
+  };
+  window._afMostrar = function() {
+    var c = clientePorNombre((document.getElementById('afCliente') || {}).value);
+    var info = document.getElementById('afInfo'); if (!info) return;
+    if (!c) { info.style.display = 'none'; return; }
+    info.style.display = 'flex';
+    document.getElementById('afNombre').textContent = c.nombre;
+    document.getElementById('afSaldo').textContent = 'A favor actual: $' + fmt(c.aFavor || 0);
+    pintarFoto(document.getElementById('afFoto'), c);
+  };
+  window.continuarAFavorPanel = function() {
+    var c = clientePorNombre((document.getElementById('afCliente') || {}).value);
+    if (!c) { mostrarToast('Elegí un cliente de la lista', 'error'); return; }
+    cerrar('modalAFavorPanel');
+    abrirModalAFavor(c.id);   // el mismo módulo "Monto A Favor" de Clientes
+    setTimeout(function(){ var i = document.getElementById('inputAFavor'); if (i) { i.focus(); i.select(); } }, 80);
+  };
+
+  // La foto del cliente también dentro del módulo "Monto A Favor" (desde el panel y desde Clientes)
+  (function fotoEnModuloAFavor(){
+    if (typeof window.abrirModalAFavor !== 'function') return setTimeout(fotoEnModuloAFavor, 400);
+    if (window.abrirModalAFavor._foto) return;
+    var orig = window.abrirModalAFavor;
+    var nuevo = function(id) {
+      var r = orig.apply(this, arguments);
+      try {
+        var c = (clientesDB || []).find(function(x){ return x.id === id; });
+        var nom = document.getElementById('modalAFavorNombre');
+        if (c && nom) {
+          var fo = document.getElementById('modalAFavorFoto');
+          if (!fo) {
+            fo = document.createElement('div'); fo.id = 'modalAFavorFoto';
+            fo.style.cssText = 'width:84px;height:84px;border-radius:18px;overflow:hidden;margin:0 auto;display:flex;align-items:center;justify-content:center;background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.35);color:#34d399;font-size:32px;font-weight:900;';
+            nom.parentNode.insertBefore(fo, nom);
+          }
+          pintarFoto(fo, c);
+        }
+      } catch (e) {}
       return r;
     };
-    nuevo._pv = true; window.confirmarPagoRapido = nuevo;
-    // cerrar el pago rápido sin pagar también devuelve todo a como estaba
-    document.addEventListener('click', function(e){
-      var m = document.getElementById('modalPagoRapido');
-      if (!_desdeVenta || !m) return;
-      setTimeout(function(){ if (_desdeVenta && !_confirmando && !m.classList.contains('modal-active')) terminar(); }, 50);
-    }, true);
-    // el botón aparece/desaparece cada vez que cambia el cliente (todas esas acciones redibujan el carrito)
-    var rc = window.renderCarrito;
-    window.renderCarrito = function() { var x = rc.apply(this, arguments); try { actualizarBoton(); } catch (e) {} return x; };
-    try { var inp = document.getElementById('inputCliente'); if (inp) inp.addEventListener('input', actualizarBoton); } catch (e) {}
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', envolver); else envolver();
+    nuevo._foto = true; window.abrirModalAFavor = nuevo;
+  })();
+
+  var _pcGuardando = false;
+  window.guardarPagoClientePanel = async function() {
+    if (_pcGuardando) return;
+    var c = clientePorNombre((document.getElementById('pcCliente') || {}).value);
+    if (!c) { mostrarToast('Elegí un cliente de la lista', 'error'); return; }
+    var monto = num((document.getElementById('pcMonto') || {}).value);
+    if (!(monto > 0)) { mostrarToast('Poné un monto', 'error'); return; }
+    var pend = pendientesVentas(c);
+    if (!pend.length) { mostrarToast(c.nombre + ' no tiene ventas pendientes de pago', 'error'); return; }
+    _pcGuardando = true;
+    cerrar('modalPagoClientePanel');
+    try { if (typeof cambiarVista === 'function') cambiarVista('ventas'); } catch (e) {}
+    try {
+      document.getElementById('pagoRapidoMonto').value = monto;
+      try { clienteDetalleId = c.id; } catch (e) {}
+      await window.confirmarPagoRapido();
+    } catch (e) {
+      console.error('pago cliente panel', e); mostrarToast('Error al registrar el pago: ' + e.message, 'error');
+    } finally {
+      // que NO se abra la ficha del cliente: se queda en el Panel de control
+      try { clienteDetalleId = null; } catch (e) {}
+      _pcGuardando = false;
+      try { if (typeof renderClientes === 'function') renderClientes(); } catch (e) {}
+    }
+  };
 })();
 </script>
 </body>
