@@ -10076,7 +10076,8 @@ syncProveedoresDesdeSheet(data.proveedoresGastos, 'gastos');
 // Si el modal de detalle cliente está abierto, refrescarlo
 if (clienteDetalleId) {
     const _modalDet = document.getElementById('modalDetalleCliente');
-    if (_modalDet && !_modalDet.classList.contains('hidden')) {
+    // (antes miraba la clase 'hidden', que este modal nunca usa: lo abría solo aunque estuviera cerrado)
+    if (_modalDet && _modalDet.classList.contains('modal-active')) {
         abrirDetalleCliente(clienteDetalleId);
     }
 }
@@ -10389,7 +10390,7 @@ if (indicator) indicator.classList.remove('hidden');
                     renderClientes();
                     if (clienteDetalleId) {
                         const _md = document.getElementById('modalDetalleCliente');
-                        if (_md && !_md.classList.contains('hidden')) abrirDetalleCliente(clienteDetalleId);
+                        if (_md && _md.classList.contains('modal-active')) abrirDetalleCliente(clienteDetalleId);
                     }
                     }
                 }
@@ -46946,6 +46947,18 @@ window.spToggleColumnas = function () {
   }
   window._pintarFotoCliente = pintarFoto;
 
+  // Durante unos segundos después de un Pago de Cliente, la ficha del cliente no se abre sola
+  (function bloquearDetalle(){
+    if (typeof window.abrirDetalleCliente !== 'function') return setTimeout(bloquearDetalle, 400);
+    if (window.abrirDetalleCliente._bloq) return;
+    var orig = window.abrirDetalleCliente;
+    var nuevo = function() {
+      if (window._bloquearDetalleClienteHasta && Date.now() < window._bloquearDetalleClienteHasta) return;
+      return orig.apply(this, arguments);
+    };
+    nuevo._bloq = true; window.abrirDetalleCliente = nuevo;
+  })();
+
   // ---------- 3) A FAVOR: elegir cliente → abre el módulo "Monto A Favor" de Clientes ----------
   window.abrirAFavorPanel = function() {
     var nombres = [];
@@ -46960,8 +46973,10 @@ window.spToggleColumnas = function () {
         '<div style="min-width:0;"><div id="afNombre" style="font-size:14px;font-weight:900;color:#f8fafc;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>' +
         '<div id="afSaldo" style="font-size:11px;font-weight:900;margin-top:3px;color:#34d399;"></div></div>' +
       '</div></div>' +
+      '<div><div style="' + LBL + 'color:#34d399;margin-bottom:6px;">Nuevo monto total a favor</div><input id="afMonto" type="number" min="0" step="any" inputmode="decimal" placeholder="$0" style="' + INP + '" onkeydown="if(event.key===\'Enter\')continuarAFavorPanel()">' +
+      '<div style="font-size:10px;color:#94a3b8;font-weight:700;margin-top:6px;">Es el total acumulado a favor del cliente (igual que en Clientes). Para borrarlo, poné 0.</div></div>' +
       '<div style="display:flex;gap:10px;"><button type="button" onclick="_cerrarAtajo(\'modalAFavorPanel\')" style="' + BTN + 'background:#1e293b;color:#cbd5e1;">Cancelar</button>' +
-      '<button type="button" onclick="continuarAFavorPanel()" style="' + BTN + 'background:#10b981;color:#06281e;">Continuar</button></div>');
+      '<button type="button" onclick="continuarAFavorPanel()" style="' + BTN + 'background:#10b981;color:#06281e;">Guardar</button></div>');
     setTimeout(function(){ var i = document.getElementById('afCliente'); if (i) i.focus(); }, 50);
   };
   window._afMostrar = function() {
@@ -46972,13 +46987,22 @@ window.spToggleColumnas = function () {
     document.getElementById('afNombre').textContent = c.nombre;
     document.getElementById('afSaldo').textContent = 'A favor actual: $' + fmt(c.aFavor || 0);
     pintarFoto(document.getElementById('afFoto'), c);
+    var m = document.getElementById('afMonto');
+    if (m && m.dataset.cli !== String(c.id)) { m.dataset.cli = String(c.id); m.value = c.aFavor ? c.aFavor : ''; }
   };
+  // Guardar: usa la misma función del módulo "Monto A Favor" de Clientes (columna A FAVOR del Sheet)
   window.continuarAFavorPanel = function() {
     var c = clientePorNombre((document.getElementById('afCliente') || {}).value);
     if (!c) { mostrarToast('Elegí un cliente de la lista', 'error'); return; }
+    var txt = String((document.getElementById('afMonto') || {}).value || '').trim();
+    if (txt === '') { mostrarToast('Poné el monto a favor', 'error'); return; }
+    var monto = num(txt);
+    if (monto < 0) { mostrarToast('El monto no puede ser negativo', 'error'); return; }
     cerrar('modalAFavorPanel');
-    abrirModalAFavor(c.id);   // el mismo módulo "Monto A Favor" de Clientes
-    setTimeout(function(){ var i = document.getElementById('inputAFavor'); if (i) { i.focus(); i.select(); } }, 80);
+    try { _aFavorClienteId = c.id; } catch (e) { window._aFavorClienteId = c.id; }
+    var inp = document.getElementById('inputAFavor'); if (inp) inp.value = monto;
+    guardarAFavor();
+    try { if (typeof cambiarVista === 'function') cambiarVista('ventas'); } catch (e) {}
   };
 
   // La foto del cliente también dentro del módulo "Monto A Favor" (desde el panel y desde Clientes)
@@ -47016,6 +47040,7 @@ window.spToggleColumnas = function () {
     var pend = pendientesVentas(c);
     if (!pend.length) { mostrarToast(c.nombre + ' no tiene ventas pendientes de pago', 'error'); return; }
     _pcGuardando = true;
+    window._bloquearDetalleClienteHasta = Date.now() + 8000;   // que nada abra la ficha del cliente después del pago
     cerrar('modalPagoClientePanel');
     try { if (typeof cambiarVista === 'function') cambiarVista('ventas'); } catch (e) {}
     try {
