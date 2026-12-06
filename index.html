@@ -4,9 +4,11 @@
 // Se reconoce por el puente nativo AndroidBridge que solo existe dentro de la APK.
 // "natanael_modo_celular" = 'si' / 'no' fuerza el modo en ese equipo (5 toques en el título del panel). ↗↗
 (function(){
-  var forz = null; try { forz = localStorage.getItem('natanael_modo_celular'); } catch(e) {}
-  var esApk = !!window.AndroidBridge;
-  window._modoCelular = forz === 'si' ? true : (forz === 'no' ? false : esApk);
+  // DESACTIVADO (pedido de Victor 05/12): el celular muestra todo igual que la PC.
+  // Para volver a activarlo: cambiar ACTIVO a true.
+  var ACTIVO = false;
+  try { if (!ACTIVO) localStorage.removeItem('natanael_modo_celular'); } catch(e) {}
+  window._modoCelular = false;
   if (window._modoCelular) document.documentElement.classList.add('modo-celular');
 })();
 </script>
@@ -9528,7 +9530,9 @@ if (Array.isArray(data.inventario) && data.inventario.length > 0) {
     const vistoNombres = new Set();
     const nuevaLista   = [];
 
+    try { window._invRawPorNombre = new Map(); window._invHeaders = data.inventario[0] ? Object.keys(data.inventario[0]) : []; } catch(e) {}
     data.inventario.forEach(row => {
+        try { const _nn = String(row['NOMBRE'] || row['PRODUCTO'] || '').trim().toUpperCase(); if (_nn) window._invRawPorNombre.set(_nn, row); } catch(e) {}
         const id = String(
             row['IDPRODUCTOS'] || row['IDPRODUCTO'] ||
             row['ID PRODUCTO'] || row['NUMERO PROD'] || row['ID'] || ''
@@ -44467,6 +44471,27 @@ window.spToggleColumnas = function () {
                     if (_rawV && !v.value) { av.style.color = '#f87171'; av.textContent = '⚠ En el Sheet dice "' + _rawV + '" y no se pudo leer como fecha. Cargala acá y se corrige sola.'; }
                     else if (v.value && !(prodSel.fechaVencimiento || prodSel.vencimiento)) { av.style.color = '#94a3b8'; av.textContent = 'Tomado de la última compra de este producto.'; }
                     else av.textContent = '';
+                    // Diagnóstico: si quedó vacío, mostrar qué recibió la app del Sheet para este producto
+                    if (prodSel && !v.value) {
+                        var U = String(prodSel.nombre || '').trim().toUpperCase();
+                        var esFecha = function(k){ var kk = String(k).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase(); return /VENC|VTO|CADUC|EXPIR|FECHA/.test(kk); };
+                        var hInv = (window._invHeaders || []);
+                        var rowP = window._invRawPorNombre ? window._invRawPorNombre.get(U) : null;
+                        var colsP = hInv.filter(esFecha);
+                        var rawC = ((window._syncRawAcumulado || {}).compras || []);
+                        var hComp = rawC[0] ? Object.keys(rawC[0]) : [];
+                        var filasC = rawC.filter(function(r){ return String(r['PRODUCTO'] || r['PRODUCTOS'] || r['NOMBRE'] || r['Producto'] || '').trim().toUpperCase() === U; });
+                        var colsC = hComp.filter(esFecha);
+                        var muestraC = filasC.slice(-3).map(function(r){ return colsC.map(function(c){ return c.trim() + '="' + String(r[c] == null ? '' : r[c]) + '"'; }).join(' '); }).join(' | ');
+                        av.style.color = '#fbbf24';
+                        av.style.whiteSpace = 'pre-wrap';
+                        av.textContent = (av.textContent ? av.textContent + '\n' : '') +
+                            '🔎 DIAGNÓSTICO (versión 05/12 vencimiento-3) — mandame captura de esto:\n' +
+                            '• PRODUCTOS: ' + hInv.length + ' columnas. Con fecha: ' + (colsP.length ? colsP.join(', ') : 'NINGUNA') + '\n' +
+                            '• Este producto en PRODUCTOS: ' + (rowP ? colsP.map(function(c){ return c.trim() + '="' + String(rowP[c] == null ? '' : rowP[c]) + '"'; }).join(' ') || '(sin columnas de fecha)' : 'NO ENCONTRADO por nombre') + '\n' +
+                            '• COMPRAS: ' + rawC.length + ' filas, columnas con fecha: ' + (colsC.length ? colsC.join(', ') : 'NINGUNA') + '\n' +
+                            '• Compras de este producto: ' + filasC.length + (muestraC ? ' → ' + muestraC : '');
+                    }
                 }
             } catch (e) {}
             var k = $('selCostoCompra');
@@ -46710,7 +46735,7 @@ window.spToggleColumnas = function () {
       location.reload();
     });
   }
-  function iniciar(){ marcar(); envolver(); atajo(); }
+  function iniciar(){ if (!window._modoCelular) return; marcar(); envolver(); atajo(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
 </script>
