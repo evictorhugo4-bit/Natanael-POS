@@ -8095,8 +8095,8 @@ _sheetEgresosNegocio.forEach(e => {
                 }
             }
         }
-        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbxy9s44fPEgEjvZj_pYZ3mRU_P6S6niM2xkccOzZM1lwdo5hWSYAxfOOY5rI6heDIG2/exec';
-        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbxy9s44fPEgEjvZj_pYZ3mRU_P6S6niM2xkccOzZM1lwdo5hWSYAxfOOY5rI6heDIG2/exec';
+        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbwFpi58MD8ZADXOjUjcUM-1o49gXm9yupzLICQLsmOuetHf_CGupqQchfH2Fz5XAiwa/exec';
+        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbwFpi58MD8ZADXOjUjcUM-1o49gXm9yupzLICQLsmOuetHf_CGupqQchfH2Fz5XAiwa/exec';
         // ↗↗ COLA DE ENV?OS PENDIENTES ↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗
         // Cuando no hay internet, los POSTs se guardan en NDB.
         // Al recuperar conexión se reenvían automáticamente.
@@ -10394,9 +10394,9 @@ if (indicator) indicator.classList.remove('hidden');
                     }
                     }
                 }
-                if (Array.isArray(data.pagoCompras))          { _sheetPagoCompras         = data.pagoCompras.map(r=>{ const idC=String(r['IDCOMPRAS']||r['NUMERO DE COMPRAS']||r['NUMERO_DE_COMPRAS']||r['Numero de Compras']||r['idCompra']||r['ID Compra']||'').trim(); return {IDCOMPRAS:idC,idCompra:idC, MONTO:parseSheetNum(r['MONTO']||0), monto:parseSheetNum(r['MONTO']||0), fecha:String(r['FECHA']||'').trim(), fechaISO:String(r['FECHA']||'').trim(), 'FECHA ORIGINAL':String(r['FECHA ORIGINAL']||r['Fecha Original']||r['FECHA']||'').trim(), fechaOriginal:String(r['FECHA ORIGINAL']||r['Fecha Original']||r['FECHA']||'').trim(), proveedor:String(r['PROVEEDOR']||r['Proveedor']||'').trim().toUpperCase(), producto:String(r['PRODUCTO']||r['Producto']||r['PRODUCTOS PAGADOS']||r['Productos Pagados']||'').trim(), PRODUCTO:String(r['PRODUCTO']||r['Producto']||r['PRODUCTOS PAGADOS']||r['Productos Pagados']||'').trim(), imagen:String(r['IMAGEN DE LA COMPRA']||r['IMAGEN']||'').trim(), formaPago:String(r['FORMA DE PAGO']||r['Forma de Pago']||'').trim()}; }); window._sheetPagoCompras = _sheetPagoCompras; }
-                if (Array.isArray(data.pagoIngresos))         { _sheetPagoIngresos        = data.pagoIngresos.map(r=>({IDINGRESOS:String(r['IDINGRESOS']||r['ID_INGRESOS']||r['Id_Ingresos']||r['NUMERO DE INGRESOS']||r['NUMERO_DE_INGRESOS']||r['numeroIngreso']||'').trim(),ID_INGRESOS:String(r['ID_INGRESOS']||r['Id_Ingresos']||r['IDINGRESOS']||'').trim(),MONTO:parseSheetNum(r['MONTO']||0),monto:parseSheetNum(r['MONTO']||0),fecha:String(r['FECHA']||r['FECHA ORIGINAL']||'').trim(),fechaISO:String(r['FECHA']||r['FECHA ORIGINAL']||'').trim(),fechaOriginal:String(r['FECHA ORIGINAL']||r['FECHA']||'').trim(),formaPago:String(r['FORMA DE PAGO']||r['Forma de Pago']||'').trim()})); window._sheetPagoIngresos = _sheetPagoIngresos; }
-                if (Array.isArray(data.pagoEgresos))          { _sheetPagoEgresos         = data.pagoEgresos.map(r=>({IDEGRESOS:String(r['IDEGRESOS']||r['ID_GASTOS']||r['Id_Gastos']||r['NUMERO DE EGRESOS']||r['NUMERO_DE_EGRESOS']||'').trim(),ID_GASTOS:String(r['ID_GASTOS']||r['Id_Gastos']||r['IDEGRESOS']||'').trim(),MONTO:parseSheetNum(r['MONTO']||0),monto:parseSheetNum(r['MONTO']||0),FECHA:String(r['FECHA']||r['FECHA ORIGINAL']||'').trim(),fecha:String(r['FECHA']||r['FECHA ORIGINAL']||'').trim(),fechaISO:String(r['FECHA']||r['FECHA ORIGINAL']||'').trim(),fechaOriginal:String(r['FECHA ORIGINAL']||r['FECHA']||'').trim(),formaPago:String(r['FORMA DE PAGO']||r['Forma de Pago']||'').trim(),proveedor:String(r['SUPERCATEGORIA']||r['Supercategoria']||r['PROVEEDOR']||r['Proveedor']||'').trim(),categoria:String(r['CATEGORIA']||r['Categoria']||'').trim()})); window._sheetPagoEgresos = _sheetPagoEgresos; }
+                if (Array.isArray(data.pagoCompras))          { _sheetPagoCompras         = data.pagoCompras.map(r=>{ const idC=String(r['IDCOMPRAS']||r['NUMERO DE COMPRAS']||r['NUMERO_DE_COMPRAS']||r['Numero de Compras']||r['idCompra']||r['ID Compra']||'').trim(); return {_pid:String(r['IDPAGOCOMPRAS']||'').trim(),IDCOMPRAS:idC,idCompra:idC, MONTO:parseSheetNum(r['MONTO']||0), monto:parseSheetNum(r['MONTO']||0), fecha:String(r['FECHA']||'').trim(), fechaISO:String(r['FECHA']||'').trim(), 'FECHA ORIGINAL':String(r['FECHA ORIGINAL']||r['Fecha Original']||r['FECHA']||'').trim(), fechaOriginal:String(r['FECHA ORIGINAL']||r['Fecha Original']||r['FECHA']||'').trim(), proveedor:String(r['PROVEEDOR']||r['Proveedor']||'').trim().toUpperCase(), producto:String(r['PRODUCTO']||r['Producto']||r['PRODUCTOS PAGADOS']||r['Productos Pagados']||'').trim(), PRODUCTO:String(r['PRODUCTO']||r['Producto']||r['PRODUCTOS PAGADOS']||r['Productos Pagados']||'').trim(), imagen:String(r['IMAGEN DE LA COMPRA']||r['IMAGEN']||'').trim(), formaPago:String(r['FORMA DE PAGO']||r['Forma de Pago']||'').trim()}; }); window._sheetPagoCompras = _sheetPagoCompras; }
+                if (Array.isArray(data.pagoIngresos))         { _sheetPagoIngresos        = data.pagoIngresos.map(r=>({_pid:String(r['IDPAGOINGRESOS']||'').trim(),IDINGRESOS:String(r['IDINGRESOS']||r['ID_INGRESOS']||r['Id_Ingresos']||r['NUMERO DE INGRESOS']||r['NUMERO_DE_INGRESOS']||r['numeroIngreso']||'').trim(),ID_INGRESOS:String(r['ID_INGRESOS']||r['Id_Ingresos']||r['IDINGRESOS']||'').trim(),MONTO:parseSheetNum(r['MONTO']||0),monto:parseSheetNum(r['MONTO']||0),fecha:String(r['FECHA']||r['FECHA ORIGINAL']||'').trim(),fechaISO:String(r['FECHA']||r['FECHA ORIGINAL']||'').trim(),fechaOriginal:String(r['FECHA ORIGINAL']||r['FECHA']||'').trim(),formaPago:String(r['FORMA DE PAGO']||r['Forma de Pago']||'').trim()})); window._sheetPagoIngresos = _sheetPagoIngresos; }
+                if (Array.isArray(data.pagoEgresos))          { _sheetPagoEgresos         = data.pagoEgresos.map(r=>({_pid:String(r['IDPAGOEGRESOS']||'').trim(),IDEGRESOS:String(r['IDEGRESOS']||r['ID_GASTOS']||r['Id_Gastos']||r['NUMERO DE EGRESOS']||r['NUMERO_DE_EGRESOS']||'').trim(),ID_GASTOS:String(r['ID_GASTOS']||r['Id_Gastos']||r['IDEGRESOS']||'').trim(),MONTO:parseSheetNum(r['MONTO']||0),monto:parseSheetNum(r['MONTO']||0),FECHA:String(r['FECHA']||r['FECHA ORIGINAL']||'').trim(),fecha:String(r['FECHA']||r['FECHA ORIGINAL']||'').trim(),fechaISO:String(r['FECHA']||r['FECHA ORIGINAL']||'').trim(),fechaOriginal:String(r['FECHA ORIGINAL']||r['FECHA']||'').trim(),formaPago:String(r['FORMA DE PAGO']||r['Forma de Pago']||'').trim(),proveedor:String(r['SUPERCATEGORIA']||r['Supercategoria']||r['PROVEEDOR']||r['Proveedor']||'').trim(),categoria:String(r['CATEGORIA']||r['Categoria']||'').trim()})); window._sheetPagoEgresos = _sheetPagoEgresos; }
                 if (Array.isArray(data.pagoIngresosNegocio))  { _sheetPagoIngNeg          = data.pagoIngresosNegocio.map(r=>({IDPAGOSINGRESOSNEGOCIO:String(r['IDPAGOSINGRESOSNEGOCIO']||r['IDPAGOINGRESOSNEGOCIO']||r['NUMERO DE PAGO INGRESOS NEGOCIO']||r['NUMERO_DE_PAGO_INGRESOS_NEGOCIO']||r['ID']||r['id']||'').trim(),id:String(r['IDPAGOSINGRESOSNEGOCIO']||r['IDPAGOINGRESOSNEGOCIO']||r['NUMERO DE PAGO INGRESOS NEGOCIO']||r['NUMERO_DE_PAGO_INGRESOS_NEGOCIO']||r['ID']||r['id']||'').trim(),IDINGRESOSNEGOCIO:String(r['IDINGRESOSNEGOCIO']||'').trim(),MONTO:parseSheetNum(r['MONTO']||0),monto:parseSheetNum(r['MONTO']||0),fecha:String(r['FECHA']||'').trim(),FECHA:String(r['FECHA']||'').trim(),'FECHA ORIGINAL':String(r['FECHA ORIGINAL']||r['Fecha Original']||'').trim(),fechaOriginal:String(r['FECHA ORIGINAL']||r['Fecha Original']||'').trim(),fechaISO:String(r['FECHA']||'').trim(),cliente:String(r['CLIENTE']||r['Cliente']||'').trim(),CLIENTE:String(r['CLIENTE']||r['Cliente']||'').trim(),fromSheet:true})); _pagoIngNegSheet = _sheetPagoIngNeg; window._sheetPagoIngNeg = _sheetPagoIngNeg; window._pagoIngNegSheet = _pagoIngNegSheet; _syncStatus.pagoIngresosNegocio = true; actualizarIndicadorSync(); }
                 if (Array.isArray(data.pagoEgresosNegocio))   { _pagoEgrNegSheet        = data.pagoEgresosNegocio.map(r=>({IDPAGOEGRESOSNEGOCIO:String(r['IDPAGOEGRESOSNEGOCIO']||r['IDPAGOSINGRESOSNEGOCIO']||r['NUMERO DE PAGO EGRESOS NEGOCIO']||r['NUMERO_DE_PAGO_EGRESOS_NEGOCIO']||r['ID']||r['id']||'').trim(),id:String(r['IDPAGOEGRESOSNEGOCIO']||r['IDPAGOSINGRESOSNEGOCIO']||r['NUMERO DE PAGO EGRESOS NEGOCIO']||r['NUMERO_DE_PAGO_EGRESOS_NEGOCIO']||r['ID']||r['id']||'').trim(),idEgresoNeg:String(r['IDEGRESOSNEGOCIO']||'').trim(),IDEGRESOSNEGOCIO:String(r['IDEGRESOSNEGOCIO']||'').trim(),MONTO:parseSheetNum(r['MONTO']||0),monto:parseSheetNum(r['MONTO']||0),fecha:String(r['FECHA']||'').trim(),FECHA:String(r['FECHA']||'').trim(),'FECHA ORIGINAL':String(r['FECHA ORIGINAL']||r['Fecha Original']||'').trim(),fechaOriginal:String(r['FECHA ORIGINAL']||r['Fecha Original']||'').trim(),fechaISO:String(r['FECHA']||'').trim(),formaPago:String(r['FORMA DE PAGO']||'').trim(),fromSheet:true})).filter(p=>p.monto>0); _sheetPagoEgrNeg = _pagoEgrNegSheet; window._sheetPagoEgrNeg = _sheetPagoEgrNeg; }
                 // Ingresos Negocio / Egresos Negocio
@@ -19947,7 +19947,8 @@ if (indicator) indicator.classList.remove('hidden');
         // ↗↗ CHECKLIST de INGRESOS / INGRESOS NEGOCIO / COMPRAS / EGRESOS / EGRESOS NEGOCIO ↗↗
         // Se lee la columna CHECKLIST de cada hoja al sincronizar y se guarda en un mapa
         // (clave = tipo|ID[|producto]). Al tildar en Registros se escribe SI/NO en el Sheet.
-        const _CK_TIPOS_SHEET = ['VENTA','COMPRA','INGRESO','EGRESO','ING. NEGOCIO','EGR. NEGOCIO'];
+        const _CK_TIPOS_SHEET = ['VENTA','COMPRA','INGRESO','EGRESO','ING. NEGOCIO','EGR. NEGOCIO',
+                                 'PAGO VENTAS','PAGO COMPRAS','PAGO INGRESOS','PAGO EGRESOS','PAGO ING.NEG','PAGO EGR.NEG'];
         window._ckSheetMap = (function(){ try { return JSON.parse(localStorage.getItem('natanael_ck_sheet') || '{}') || {}; } catch(e) { return {}; } })();
         window._ckPendientes = {};   // cambios recién hechos: ganan sobre el Sheet hasta 2 min o hasta que el Sheet coincida
         function _ckGuardarMapa() { try { localStorage.setItem('natanael_ck_sheet', JSON.stringify(window._ckSheetMap)); } catch(e) {} }
@@ -19973,7 +19974,13 @@ if (indicator) indicator.classList.remove('hidden');
                     ['INGRESO',      data.ingresos,                        ['IDINGRESOS','Id_Ingresos','ID_INGRESOS']],
                     ['EGRESO',       data.egresos || data.gastos,          ['Id_Gastos','ID_GASTOS','IDEGRESOS']],
                     ['ING. NEGOCIO', data.ingresosNegocio,                 ['IDINGRESOSNEGOCIO','NUMERO DE INGRESOS NEGOCIO']],
-                    ['EGR. NEGOCIO', data.egresosNegocio,                  ['IDEGRESOSNEGOCIO','NUMERO DE EGRESOS']]
+                    ['EGR. NEGOCIO', data.egresosNegocio,                  ['IDEGRESOSNEGOCIO','NUMERO DE EGRESOS']],
+                    ['PAGO VENTAS',  data.pagoVentas,                      ['IDPAGODEVENTAS','IDPAGOVENTAS']],
+                    ['PAGO COMPRAS', data.pagoCompras,                     ['IDPAGOCOMPRAS']],
+                    ['PAGO INGRESOS',data.pagoIngresos,                    ['IDPAGOINGRESOS']],
+                    ['PAGO EGRESOS', data.pagoEgresos,                     ['IDPAGOEGRESOS']],
+                    ['PAGO ING.NEG', data.pagoIngresosNegocio,             ['IDPAGOSINGRESOSNEGOCIO','IDPAGOINGRESOSNEGOCIO']],
+                    ['PAGO EGR.NEG', data.pagoEgresosNegocio,              ['IDPAGOEGRESOSNEGOCIO']]
                 ];
                 let cambio = false;
                 fuentes.forEach(([tipo, filas, idCols]) => {
@@ -20001,7 +20008,7 @@ if (indicator) indicator.classList.remove('hidden');
                 const k = _ckClave('COMPRA', r.idSheet, r.detalle);
                 return m[k] !== undefined ? m[k] : (m['COMPRA|' + String(r.idSheet||'').trim() + '|*'] || 'NO');
             }
-            return m[_ckClave(r.tipo, r.idSheet)] || 'NO';
+            return m[_ckClave(r.tipo, r.ckId || r.idSheet)] || 'NO';
         };
         function _sincronizarChecklistRegistro(btn, marcado) {
             const tipo = btn.dataset.tipo || '';
@@ -28644,6 +28651,32 @@ if (!window._alertaCompra7dTimer) {
 
 
 
+// ↗↗ Carteles de Deudores / A Favor QUIETOS: antes se borraban y armaban de nuevo en cada sincronización
+// (cada pocos segundos), la fila volvía al principio, las fotos se recargaban y al agregarse los íconos 📊
+// las tarjetas se corrían. Ahora: si el contenido es el mismo NO se toca; si cambió, se actualiza manteniendo
+// la posición de la fila; y si cambia de nuevo enseguida (valores intermedios de la sincronización) espera
+// un momento para mostrar solo el resultado final. ↗↗
+function _ponerHtmlEstable(widget, html) {
+    if (!widget) return false;
+    if (widget._htmlFuente === html) { widget._htmlPendiente = null; return false; }
+    const aplicar = (h) => {
+        const sc = widget.querySelector('.custom-scrollbar');
+        const x = sc ? sc.scrollLeft : 0;
+        widget.innerHTML = h;
+        widget._htmlFuente = h;
+        widget._htmlPendiente = null;
+        const sc2 = widget.querySelector('.custom-scrollbar');
+        if (sc2 && x) sc2.scrollLeft = x;
+    };
+    // primera vez (o vacío): al toque
+    if (!widget._htmlFuente || !widget.innerHTML.trim()) { aplicar(html); return true; }
+    // cambió: esperar 2,5 s por si llega otro cambio de la misma sincronización
+    widget._htmlPendiente = html;
+    clearTimeout(widget._htmlTimer);
+    widget._htmlTimer = setTimeout(() => { if (widget._htmlPendiente) aplicar(widget._htmlPendiente); }, 2500);
+    return true;
+}
+
 function renderAlertaDeudores() {
     if (window._modoCelular) return; // modo celular: sección oculta, no se calcula
 
@@ -28651,15 +28684,15 @@ function renderAlertaDeudores() {
     if (!widget) return;
     const clientes = (typeof clientesDB !== 'undefined' ? clientesDB : []) || [];
     const mapaDeuda = window._deudaMapClientes;
-    if (!mapaDeuda || !mapaDeuda.size) { widget.classList.add('hidden'); widget.innerHTML = ''; return; }
+    if (!mapaDeuda || !mapaDeuda.size) { widget.classList.add('hidden'); widget.innerHTML = ''; widget._htmlFuente = ''; return; }
     const conDeuda = [];
     clientes.forEach(c => {
         const deuda = mapaDeuda.get(c.id) || 0;
         if (deuda > 0) conDeuda.push({ c, deuda });
     });
-    conDeuda.sort((a, b) => b.deuda - a.deuda);
+    conDeuda.sort((a, b) => (b.deuda - a.deuda) || String(a.c.nombre || '').localeCompare(String(b.c.nombre || '')));
     if (!conDeuda.length) {
-        widget.classList.add('hidden'); widget.innerHTML = '';
+        widget.classList.add('hidden'); widget.innerHTML = ''; widget._htmlFuente = '';
         window._ultimoTotalDeudores = 0; window._ultimaCantDeudores = 0;
         try { NDB.setItem('natanael_widget_deudores_v1', JSON.stringify({ html: '', ts: Date.now() })); } catch(e) {}
         return;
@@ -28678,7 +28711,7 @@ function renderAlertaDeudores() {
         const idSafe = String(c.id||c.nombre||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
         return `<div onclick="typeof abrirModalCliente==='function'&&abrirModalCliente('${idSafe}')" style="display:inline-flex;align-items:center;gap:8px;background:linear-gradient(145deg,#141b2e,var(--s-900,#0f172a));border:1px solid #3f1e1e;border-radius:13px;padding:7px 11px;flex-shrink:0;cursor:pointer;box-shadow:0 3px 8px -3px rgba(0,0,0,.5);transition:transform .15s;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">${av}<div style="line-height:1.2"><div style="font-size:10px;font-weight:900;color:#e2e8f0;text-transform:uppercase;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.nombre||'?'}</div><div style="font-size:11px;font-weight:900;color:#ef4444">$${Utils.fmt(deuda)}</div></div></div>`;
     }).join('');
-    widget.innerHTML = `<div style="background:linear-gradient(145deg,#1a0e0e,#140a0a);border:1px solid rgba(239,68,68,0.35);border-radius:18px;padding:12px 16px;margin-bottom:4px;box-shadow:0 8px 22px -10px rgba(239,68,68,.35)"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:6px"><div style="display:flex;align-items:center;gap:9px"><span style="width:32px;height:32px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:15px;background:linear-gradient(145deg,#ef4444,#991b1b);box-shadow:0 4px 10px -2px rgba(239,68,68,.6);">🔴</span><span style="font-size:10px;font-weight:900;color:#f87171;text-transform:uppercase;letter-spacing:.1em">Deudores</span><span style="font-size:9px;font-weight:700;background:#3f1e1e;color:#fca5a5;padding:2px 8px;border-radius:999px">${conDeuda.length} cliente${conDeuda.length!==1?'s':''}</span></div><span style="font-size:14px;font-weight:900;color:#ef4444">Total $${Utils.fmt(total)}</span></div><div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px" class="custom-scrollbar">${tarjetas}</div></div>`;
+    _ponerHtmlEstable(widget, `<div style="background:linear-gradient(145deg,#1a0e0e,#140a0a);border:1px solid rgba(239,68,68,0.35);border-radius:18px;padding:12px 16px;margin-bottom:4px;box-shadow:0 8px 22px -10px rgba(239,68,68,.35)"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:6px"><div style="display:flex;align-items:center;gap:9px"><span style="width:32px;height:32px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:15px;background:linear-gradient(145deg,#ef4444,#991b1b);box-shadow:0 4px 10px -2px rgba(239,68,68,.6);">🔴</span><span style="font-size:10px;font-weight:900;color:#f87171;text-transform:uppercase;letter-spacing:.1em">Deudores</span><span style="font-size:9px;font-weight:700;background:#3f1e1e;color:#fca5a5;padding:2px 8px;border-radius:999px">${conDeuda.length} cliente${conDeuda.length!==1?'s':''}</span></div><span style="font-size:14px;font-weight:900;color:#ef4444">Total $${Utils.fmt(total)}</span></div><div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px" class="custom-scrollbar">${tarjetas}</div></div>`);
     widget.classList.remove('hidden');
     // Igual que Alerta Comprar: guardar el resultado ya calculado para
     // pintarlo al toque la próxima vez, sin depender de que ventas/pagos
@@ -28704,7 +28737,7 @@ function renderAlertaAFavor() {
         const idSafe = String(c.id||c.nombre||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
         return `<div onclick="typeof abrirModalCliente==='function'&&abrirModalCliente('${idSafe}')" style="display:inline-flex;align-items:center;gap:8px;background:linear-gradient(145deg,#141b2e,var(--s-900,#0f172a));border:1px solid #1e3a5f;border-radius:13px;padding:7px 11px;flex-shrink:0;cursor:pointer;box-shadow:0 3px 8px -3px rgba(0,0,0,.5);transition:transform .15s;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">${av}<div style="line-height:1.2"><div style="font-size:10px;font-weight:900;color:#e2e8f0;text-transform:uppercase;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.nombre||'?'}</div><div style="font-size:11px;font-weight:900;color:#3b82f6">$${Utils.fmt(parseFloat(c.aFavor))}</div></div></div>`;
     }).join('');
-    widget.innerHTML = `<div style="background:linear-gradient(145deg,#0a1a30,#0a1628);border:1px solid rgba(59,130,246,0.35);border-radius:18px;padding:12px 16px;margin-bottom:4px;box-shadow:0 8px 22px -10px rgba(59,130,246,.35)"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:6px"><div style="display:flex;align-items:center;gap:9px"><span style="width:32px;height:32px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:15px;background:linear-gradient(145deg,#3b82f6,#1e40af);box-shadow:0 4px 10px -2px rgba(59,130,246,.6);">💙</span><span style="font-size:10px;font-weight:900;color:#60a5fa;text-transform:uppercase;letter-spacing:.1em">A Favor de Clientes</span><span style="font-size:9px;font-weight:700;background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:999px">${conDeuda.length} cliente${conDeuda.length!==1?'s':''}</span></div><span style="font-size:14px;font-weight:900;color:#3b82f6">Total $${Utils.fmt(total)}</span></div><div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px" class="custom-scrollbar">${tarjetas}</div></div>`;
+    _ponerHtmlEstable(widget, `<div style="background:linear-gradient(145deg,#0a1a30,#0a1628);border:1px solid rgba(59,130,246,0.35);border-radius:18px;padding:12px 16px;margin-bottom:4px;box-shadow:0 8px 22px -10px rgba(59,130,246,.35)"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:6px"><div style="display:flex;align-items:center;gap:9px"><span style="width:32px;height:32px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:15px;background:linear-gradient(145deg,#3b82f6,#1e40af);box-shadow:0 4px 10px -2px rgba(59,130,246,.6);">💙</span><span style="font-size:10px;font-weight:900;color:#60a5fa;text-transform:uppercase;letter-spacing:.1em">A Favor de Clientes</span><span style="font-size:9px;font-weight:700;background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:999px">${conDeuda.length} cliente${conDeuda.length!==1?'s':''}</span></div><span style="font-size:14px;font-weight:900;color:#3b82f6">Total $${Utils.fmt(total)}</span></div><div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px" class="custom-scrollbar">${tarjetas}</div></div>`);
     widget.classList.remove('hidden');
 }
 
@@ -36059,7 +36092,7 @@ function verDetalleProveedor(tipo, id){
             (_pagoVentasSheet||[]).forEach(p => {
                 if (!enRango(p.fecha||p.fechaOrig)) return;
                 const m = Number(p.monto||p.MONTO||0);
-                { const _d=p.producto||''; const _p=prodPorNombre.get(_d.trim().toUpperCase())||{}; rows.push({ tipo:'PAGO VENTAS', color:'#34d399', quien: p.cliente||'?', fecha: p.fecha||p.fechaOrig, detalle: _d||'?', prodFotoKey:_d.trim().toUpperCase(), prodFotoUrl:_p.foto||_p.imagen||'', ef: m, cr: 0, tot: m, ts: _parseFechaReg(p.fecha||p.fechaOrig), esEgreso: false }); }
+                { const _d=p.producto||''; const _p=prodPorNombre.get(_d.trim().toUpperCase())||{}; rows.push({ ckId: String(p.id||p.IDPAGODEVENTAS||'').trim(), tipo:'PAGO VENTAS', color:'#34d399', quien: p.cliente||'?', fecha: p.fecha||p.fechaOrig, detalle: _d||'?', prodFotoKey:_d.trim().toUpperCase(), prodFotoUrl:_p.foto||_p.imagen||'', ef: m, cr: 0, tot: m, ts: _parseFechaReg(p.fecha||p.fechaOrig), esEgreso: false }); }
             });
 
             // ↗↗ PAGO COMPRAS ↗↗
@@ -36086,14 +36119,14 @@ function verDetalleProveedor(tipo, id){
                 const primerItem = itemsCompra.find(it => String(it.nombre||it.producto||it.PRODUCTO||'').trim().toUpperCase() === primerNombre.toUpperCase()) || itemsCompra[0] || {};
                 const prodRef = prodPorNombre.get(primerNombre.trim().toUpperCase()) || {};
                 const fotoPago = p.imagen || primerItem.foto || primerItem.imagen || prodRef.foto || prodRef.imagen || '';
-                rows.push({ tipo:'PAGO COMPRAS', color:'#fb923c', quien: p.proveedor||'?', fecha: p.fecha, detalle, prodFotoKey:primerNombre.trim().toUpperCase(), prodFotoUrl:fotoPago, ef: m, cr: 0, tot: m, estado: 'FINALIZADO', ts: _parseFechaReg(p.fecha), esEgreso: true });
+                rows.push({ ckId: String(p._pid||p.IDPAGOCOMPRAS||'').trim(), tipo:'PAGO COMPRAS', color:'#fb923c', quien: p.proveedor||'?', fecha: p.fecha, detalle, prodFotoKey:primerNombre.trim().toUpperCase(), prodFotoUrl:fotoPago, ef: m, cr: 0, tot: m, estado: 'FINALIZADO', ts: _parseFechaReg(p.fecha), esEgreso: true });
             });
 
             // ↗↗ PAGO INGRESOS ↗↗
             (_sheetPagoIngresos||[]).forEach(p => {
                 if (!enRango(p.fecha)) return;
                 const m = Number(p.monto||p.MONTO||0);
-                rows.push({ tipo:'PAGO INGRESOS', color:'#60a5fa', quien: '?', fecha: p.fecha, detalle: '?', prodFotoKey:'', ef: m, cr: 0, tot: m, estado: 'FINALIZADO', ts: _parseFechaReg(p.fecha), esEgreso: false });
+                rows.push({ ckId: String(p._pid||p.IDPAGOINGRESOS||'').trim(), tipo:'PAGO INGRESOS', color:'#60a5fa', quien: '?', fecha: p.fecha, detalle: '?', prodFotoKey:'', ef: m, cr: 0, tot: m, estado: 'FINALIZADO', ts: _parseFechaReg(p.fecha), esEgreso: false });
             });
 
             // ↗↗ PAGO EGRESOS ↗↗
@@ -36113,7 +36146,7 @@ function verDetalleProveedor(tipo, id){
                 const _conceptoUp = _concepto.toUpperCase();
                 const _scImg = (typeof window._getCatImg==='function') ? (window._getCatImg('supercat',_supercat)||window._getCatImg('categoria',_supercat)||'') : '';
                 const _imgCat = _imgMapEgr[_conceptoUp] || '';
-                rows.push({ tipo:'PAGO EGRESOS', color:'#f87171', quien: _supercat, quienFotoUrl: _scImg, fecha: p.FECHA||p.fecha, detalle: _concepto, prodFotoKey: _conceptoUp, prodFotoUrl: _imgCat, ef: m, cr: 0, tot: m, estado: 'FINALIZADO', ts: _parseFechaReg(p.FECHA||p.fecha), esEgreso: true, esSinCliente: true });
+                rows.push({ ckId: String(p._pid||p.IDPAGOEGRESOS||'').trim(), tipo:'PAGO EGRESOS', color:'#f87171', quien: _supercat, quienFotoUrl: _scImg, fecha: p.FECHA||p.fecha, detalle: _concepto, prodFotoKey: _conceptoUp, prodFotoUrl: _imgCat, ef: m, cr: 0, tot: m, estado: 'FINALIZADO', ts: _parseFechaReg(p.FECHA||p.fecha), esEgreso: true, esSinCliente: true });
             });
 
             // ↗↗ PAGO ING. NEGOCIO ↗↗
@@ -36138,17 +36171,18 @@ function verDetalleProveedor(tipo, id){
                 const _cliUp = _cli.toUpperCase();
                 const _cliObj = _cliMapIngNeg[_cliUp] || {};
                 const _cliFotoRaw = _cliObj.foto || _cliObj.imagen || '';
-                rows.push({ tipo:'PAGO ING.NEG', color:'#22d3ee', quien: _cli, quienFotoUrl: _cliFotoRaw, fecha: p.fecha||p.fechaISO, detalle: 'PRÉSTAMO', prodFotoKey:'PRESTAMO', prodFotoUrl: _PRESTAMO_IMG, ef: m, cr: 0, tot: m, estado: 'FINALIZADO', ts: _parseFechaReg(p.fecha||p.fechaISO), esEgreso: false, esSinCliente: false });
+                rows.push({ ckId: String(p.id||p.IDPAGOSINGRESOSNEGOCIO||'').trim(), tipo:'PAGO ING.NEG', color:'#22d3ee', quien: _cli, quienFotoUrl: _cliFotoRaw, fecha: p.fecha||p.fechaISO, detalle: 'PRÉSTAMO', prodFotoKey:'PRESTAMO', prodFotoUrl: _PRESTAMO_IMG, ef: m, cr: 0, tot: m, estado: 'FINALIZADO', ts: _parseFechaReg(p.fecha||p.fechaISO), esEgreso: false, esSinCliente: false });
             });
             // ↗↗ PAGO EGR. NEGOCIO ↗↗
             (_pagoEgrNegSheet||[]).forEach(p => {
                 if (!enRango(p.fecha)) return;
                 const m = Number(p.monto||0);
-                rows.push({ tipo:'PAGO EGR.NEG', color:'#f472b6', quien: '?', fecha: p.fecha, detalle: 'PRÉSTAMO', prodFotoKey:'PRESTAMO', prodFotoUrl: _PRESTAMO_IMG, ef: m, cr: 0, tot: m, estado: 'FINALIZADO', ts: _parseFechaReg(p.fecha), esEgreso: true });
+                rows.push({ ckId: String(p.id||p.IDPAGOEGRESOSNEGOCIO||'').trim(), tipo:'PAGO EGR.NEG', color:'#f472b6', quien: '?', fecha: p.fecha, detalle: 'PRÉSTAMO', prodFotoKey:'PRESTAMO', prodFotoUrl: _PRESTAMO_IMG, ef: m, cr: 0, tot: m, estado: 'FINALIZADO', ts: _parseFechaReg(p.fecha), esEgreso: true });
             });
 
             // Ordenar por fecha desc
-            rows.sort((a,b) => (b.ts||0) - (a.ts||0));
+            // misma fecha y hora: los renglones de una misma venta/compra quedan juntos
+            rows.sort((a,b) => ((b.ts||0) - (a.ts||0)) || String(a.tipo+'|'+(a.idSheet||'')).localeCompare(String(b.tipo+'|'+(b.idSheet||''))));
 
             // ↗↗ Calcular columnas separadas Cliente / Proveedor ↗↗
             const _TIPOS_VENTA   = ['VENTA','PAGO VENTAS','PAGO ING.NEG','ING. NEGOCIO'];
@@ -36319,7 +36353,24 @@ function verDetalleProveedor(tipo, id){
             const _regFirma = String(desde) + '|' + String(hasta) + '|' + rowsFiltradas.length;
             if (window._regFirmaUlt !== _regFirma) { window._regFirmaUlt = _regFirma; window._regLimite = 300; }
             const _regLim = window._regLimite || 300;
+            // ↗↗ Renglones de una MISMA venta/compra (mismo ID): barra de color a la izquierda + "1/3", "2/3"... ↗↗
+            const _grpVis = rowsFiltradas.slice(0, _regLim);
+            const _grpKey = r => ((r.tipo === 'VENTA' || r.tipo === 'COMPRA') && r.idSheet && !r.esGanancias && !r.esConsumoNegocio) ? (r.tipo + '|' + r.idSheet) : '';
+            const _grpTot = {}, _grpPos = [], _grpCol = {};
+            _grpVis.forEach(r => { const k = _grpKey(r); if (k) _grpTot[k] = (_grpTot[k] || 0) + 1; });
+            const _GRP_COLORES = ['#a78bfa', '#f472b6', '#38bdf8', '#fbbf24', '#34d399', '#fb923c'];
+            let _grpN = 0; const _grpVisto = {};
+            _grpVis.forEach((r, i) => {
+                const k = _grpKey(r);
+                if (!k || _grpTot[k] < 2) { _grpPos[i] = null; return; }
+                if (!(k in _grpCol)) _grpCol[k] = _GRP_COLORES[(_grpN++) % _GRP_COLORES.length];
+                _grpVisto[k] = (_grpVisto[k] || 0) + 1;
+                _grpPos[i] = { n: _grpVisto[k], tot: _grpTot[k], c: _grpCol[k] };
+            });
             tbody.innerHTML = rowsFiltradas.slice(0, _regLim).map((r, idx) => {
+                const _g = _grpPos[idx];
+                const _gStyle = _g ? `box-shadow:inset 5px 0 0 ${_g.c}${_g.n === 1 ? `, inset 0 2px 0 ${_g.c}66` : ''}${_g.n === _g.tot ? `, inset 0 -2px 0 ${_g.c}66` : ''};` : '';
+                const _gBadge = _g ? `<span title="Renglón ${_g.n} de ${_g.tot} de la misma ${r.tipo === 'VENTA' ? 'venta' : 'compra'}" style="font-size:9px;font-weight:900;color:${_g.c};background:${_g.c}1a;border:1px solid ${_g.c}66;border-radius:6px;padding:1px 5px;white-space:nowrap;">${_g.n}/${_g.tot}</span>` : '';
                 const cliObj = r.esSinCliente ? null : _cliMap[String(r.quien||'').trim().toUpperCase()];
                 const _cliSeed = encodeURIComponent(String(r.quien||'?').trim().toLowerCase());
                 const _cliAvatarUrl = `https://api.dicebear.com/9.x/initials/svg?seed=${_cliSeed}&backgroundColor=${r.color.replace('#','')}&fontSize=38&fontWeight=700`;
@@ -36419,14 +36470,14 @@ function verDetalleProveedor(tipo, id){
                 // Datos para sincronizar el checklist con la columna CHECKLIST de la hoja VENTAS (solo filas de tipo VENTA).
                 const _ckProdId = (r.prodIdKey||'').toString().replace(/"/g,'&quot;');
                 const _ckProdNom = (r.detalle||'').toString().replace(/"/g,'&quot;');
-                return `<tr style="${_rowStyle}transition:background .1s;" onmouseover="this.style.background='${_rowHover}'" onmouseout="this.style.background='${_rowOut}'" id="reg-row-${idx}">
+                return `<tr style="${_rowStyle}${_gStyle}transition:background .1s;" onmouseover="this.style.background='${_rowHover}'" onmouseout="this.style.background='${_rowOut}'" id="reg-row-${idx}">
                     <td style="padding:10px 12px;">
-                        <div style="display:flex;align-items:center;gap:6px;">
+                        <div style="display:flex;align-items:center;gap:6px;">${_gBadge}
                             <button onclick="toggleRegCheck(${idx})" id="reg-check-${idx}"
                                 data-check-key="${ckKey.replace(/"/g,'&quot;')}"
                                 data-check-legacy-key="${ckLegacyKey.replace(/"/g,'&quot;')}"
                                 data-tipo="${r.tipo}"
-                                data-idventas="${_rIdSheet}"
+                                data-idventas="${(r.ckId||'').replace(/"/g,'&quot;') || _rIdSheet}"
                                 data-producto="${_ckProdNom}"
                                 data-idproducto="${_ckProdId}"
                                 data-checklist-sheet="${esCkSheet && r.checklistSheet==='SI' ? 'SI' : 'NO'}"
