@@ -8089,8 +8089,8 @@ _sheetEgresosNegocio.forEach(e => {
                 }
             }
         }
-        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbxVVAkHQkEqS4X8jmfrAl24PlWXlb-2aZINiqgfeBAC6TQ18FDOJ46-iX-8jAGC_wK-/exec';
-        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbxVVAkHQkEqS4X8jmfrAl24PlWXlb-2aZINiqgfeBAC6TQ18FDOJ46-iX-8jAGC_wK-/exec';
+        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbz67J71lRwgBTdmZYA9JE64mWnPizJ31VaXLsd6WKHrO3nHinGidsYFZ19blzF10GAp/exec';
+        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbz67J71lRwgBTdmZYA9JE64mWnPizJ31VaXLsd6WKHrO3nHinGidsYFZ19blzF10GAp/exec';
         // ↗↗ COLA DE ENV?OS PENDIENTES ↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗
         // Cuando no hay internet, los POSTs se guardan en NDB.
         // Al recuperar conexión se reenvían automáticamente.
@@ -8536,9 +8536,22 @@ _sheetEgresosNegocio.forEach(e => {
         }
 
         // Arma "&xDesde=...&xVersion=..." para cada clave de una lista.
+        // ↗↗ Cambios hechos A MANO en el Sheet (ej: cambiar la fecha de vencimiento de un producto):
+        // el pedido incremental solo trae filas NUEVAS, así que una fila editada no volvía a bajar
+        // (el aviso onEdit del script no corre si el script no está pegado dentro del Sheet).
+        // Por eso cada tanto se pide la hoja COMPLETA: PRODUCTOS cada 60 s, el resto cada 5 min. ↗↗
+        const _SYNC_COMPLETO_CADA = { inventario: 60000 };
+        window._syncUltimoCompleto = window._syncUltimoCompleto || {};
+        window.forzarHojaCompleta = function(clave) { window._syncUltimoCompleto[clave] = 0; };
         function _paramsSyncIncremental(claves) {
             let qs = '';
+            const ahora = Date.now();
             claves.forEach(function(c) {
+                const cada = _SYNC_COMPLETO_CADA[c] || 300000;
+                if (ahora - (window._syncUltimoCompleto[c] || 0) > cada) {
+                    window._syncUltimoCompleto[c] = ahora;   // sin parámetros → el script manda la hoja entera
+                    return;
+                }
                 const st = _estadoSync(c);
                 qs += '&' + c + 'Desde=' + encodeURIComponent(st.filas) + '&' + c + 'Version=' + encodeURIComponent(st.version);
             });
@@ -27786,6 +27799,37 @@ function cambiarCantidadCompra(itemId, cambio) {
             _renderCarritoCompraSinCalc();
         }
 
+        // ↗↗ VENCIMIENTO en el carrito de compra: cada producto muestra su fecha y la podés cambiar.
+        // Si entra al carrito sin fecha (por cualquier camino), toma la guardada: la de PRODUCTOS
+        // y si no hay, la de su última compra. Es la que se manda al Sheet al confirmar. ↗↗
+        function _vencGuardadoProductoCompra(item) {
+            const aIn = v => (window._vencAInput ? window._vencAInput(v) : fechaSheetToInputValue(v, false)) || '';
+            try {
+                const id = String(item.id || '').trim(), nom = String(item.nombre || '').trim().toUpperCase();
+                const p = (_sheetProductos || []).find(x => (id && String(x.id).trim() === id)) || (_sheetProductos || []).find(x => String(x.nombre || '').trim().toUpperCase() === nom);
+                const vp = p ? aIn(p.fechaVencimiento || p.vencimiento || '') : '';
+                if (vp) return vp;
+                let mejor = null, fMejor = -1;
+                (_sheetCompras || []).forEach(c => {
+                    const fc = parseFechaNum(c.fechaISO || c.fecha || '') || 0;
+                    (c.items || []).forEach(it => {
+                        if (String(it.nombre || '').trim().toUpperCase() !== nom) return;
+                        const v = aIn(it.vencimiento || it.fechaVencimiento || '');
+                        if (v && fc >= fMejor) { fMejor = fc; mejor = v; }
+                    });
+                });
+                return mejor || '';
+            } catch (e) { return ''; }
+        }
+        function _vencItemCompra(item) {
+            if (item.vencimiento === undefined || item.vencimiento === null) item.vencimiento = _vencGuardadoProductoCompra(item);
+            return (window._vencAInput ? window._vencAInput(item.vencimiento) : item.vencimiento) || '';
+        }
+        window.setVencItemCompra = function(itemId, v) {
+            const it = carritoCompra.find(x => String(x.itemId) === String(itemId));
+            if (it) it.vencimiento = v || '';
+        };
+
         function _renderCarritoCompraSinCalc() {
             const container = document.getElementById('carritoCompra');
             if (carritoCompra.length === 0) {
@@ -27846,6 +27890,13 @@ const editando = String(itemEnEdicion) === String(item.itemId);
         </span>` : ''}
     </div>
 </div>
+
+${esItemFleteCompra(item) ? '' : (() => { const _v = _vencItemCompra(item); return `
+<div style="display:flex;align-items:center;gap:8px;margin-top:8px;">
+    <span style="font-size:10px;font-weight:900;color:${_v ? '#fbbf24' : '#64748b'};text-transform:uppercase;white-space:nowrap;">📅 Vence</span>
+    <input type="date" value="${_v}" onchange="setVencItemCompra('${item.itemId}', this.value)"
+        style="flex:1;min-width:0;background:var(--s-900,#0f172a);border:1px solid ${_v ? '#fbbf2455' : 'var(--s-700,#334155)'};border-radius:8px;padding:5px 8px;color:#f1f5f9;font-weight:800;font-size:12px;color-scheme:dark;">
+</div>`; })()}
 
 ${window.compraAlertasItemHtml ? window.compraAlertasItemHtml(item) : ''}
 
