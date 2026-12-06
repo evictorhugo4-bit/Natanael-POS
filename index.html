@@ -36369,8 +36369,9 @@ function verDetalleProveedor(tipo, id){
             });
             tbody.innerHTML = rowsFiltradas.slice(0, _regLim).map((r, idx) => {
                 const _g = _grpPos[idx];
-                const _gStyle = _g ? `box-shadow:inset 5px 0 0 ${_g.c}${_g.n === 1 ? `, inset 0 2px 0 ${_g.c}66` : ''}${_g.n === _g.tot ? `, inset 0 -2px 0 ${_g.c}66` : ''};` : '';
-                const _gBadge = _g ? `<span title="Renglón ${_g.n} de ${_g.tot} de la misma ${r.tipo === 'VENTA' ? 'venta' : 'compra'}" style="font-size:9px;font-weight:900;color:${_g.c};background:${_g.c}1a;border:1px solid ${_g.c}66;border-radius:6px;padding:1px 5px;white-space:nowrap;">${_g.n}/${_g.tot}</span>` : '';
+                const _gBg = _g ? `${_g.c}2e` : '';
+                const _gStyle = _g ? `background:${_gBg};box-shadow:inset 5px 0 0 ${_g.c}${_g.n === 1 ? `, inset 0 2px 0 ${_g.c}66` : ''}${_g.n === _g.tot ? `, inset 0 -2px 0 ${_g.c}66` : ''};` : '';
+                const _gBadge = '';
                 const cliObj = r.esSinCliente ? null : _cliMap[String(r.quien||'').trim().toUpperCase()];
                 const _cliSeed = encodeURIComponent(String(r.quien||'?').trim().toLowerCase());
                 const _cliAvatarUrl = `https://api.dicebear.com/9.x/initials/svg?seed=${_cliSeed}&backgroundColor=${r.color.replace('#','')}&fontSize=38&fontWeight=700`;
@@ -36450,6 +36451,8 @@ function verDetalleProveedor(tipo, id){
                     : r.esConsumoNegocio
                     ? 'linear-gradient(90deg,rgba(249,115,22,0.10),rgba(249,115,22,0.04))'
                     : (idx%2===0?'rgba(15,23,42,0.4)':'transparent');
+                const _rowOutG   = _g ? _gBg : _rowOut;
+                const _rowHoverG = _g ? `${_g.c}55` : _rowHover;
                 const _quienColor = r.esGanancias ? '#f59e0b' : r.esConsumoNegocio ? '#fb923c' : '#f1f5f9';
                 const _quienStyle = r.esGanancias
                     ? 'font-size:11px;font-weight:900;color:#f59e0b;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.04em;text-shadow:0 0 8px #f59e0b55;'
@@ -36470,7 +36473,7 @@ function verDetalleProveedor(tipo, id){
                 // Datos para sincronizar el checklist con la columna CHECKLIST de la hoja VENTAS (solo filas de tipo VENTA).
                 const _ckProdId = (r.prodIdKey||'').toString().replace(/"/g,'&quot;');
                 const _ckProdNom = (r.detalle||'').toString().replace(/"/g,'&quot;');
-                return `<tr style="${_rowStyle}${_gStyle}transition:background .1s;" onmouseover="this.style.background='${_rowHover}'" onmouseout="this.style.background='${_rowOut}'" id="reg-row-${idx}">
+                return `<tr style="${_rowStyle}${_gStyle}transition:background .1s;" onmouseover="this.style.background='${_rowHoverG}'" onmouseout="this.style.background='${_rowOutG}'" id="reg-row-${idx}">
                     <td style="padding:10px 12px;">
                         <div style="display:flex;align-items:center;gap:6px;">${_gBadge}
                             <button onclick="toggleRegCheck(${idx})" id="reg-check-${idx}"
@@ -36481,7 +36484,7 @@ function verDetalleProveedor(tipo, id){
                                 data-producto="${_ckProdNom}"
                                 data-idproducto="${_ckProdId}"
                                 data-checklist-sheet="${esCkSheet && r.checklistSheet==='SI' ? 'SI' : 'NO'}"
-                                style="width:20px;height:20px;border-radius:5px;border:2px solid ${ckBord};background:${ckBg};display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:all .15s;">
+                                style="width:20px;height:20px;border-radius:5px;border:2px solid ${ckBord};background:${ckBg};display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:all .15s;${_g ? 'outline:1.5px solid rgba(255,255,255,.6);box-shadow:0 0 0 3px rgba(0,0,0,.35);' : ''}">
                                 <span id="reg-check-icon-${idx}" style="font-size:11px;line-height:1;font-weight:900;color:${ckColor};">${ckIcon}</span>
                             </button>
                             <span style="font-size:10px;font-weight:900;color:${r.color};letter-spacing:.04em;text-shadow:0 0 8px ${r.color}55;">${r.tipo}</span>
