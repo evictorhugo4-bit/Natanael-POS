@@ -10346,13 +10346,17 @@ if (indicator) indicator.classList.remove('hidden');
                             ticket:String(row['TICKET']||'').trim()||null,
                             fromSheet:true,items:[]};
                         if (idGasto && (window._idsEgresoBorrados||new Set()).has(idGasto)) return;
-                        const idx=_sheetEgresos.findIndex(r=>r.id===id);
+                        let idx=_sheetEgresos.findIndex(r=>r.id===id);
+                        // registro local (ej. Comida Familiar) que ya llegó del sheet: se reemplaza, no se duplica
+                        if(idx<0&&idGasto) idx=_sheetEgresos.findIndex(r=>r&&r.fromSheet!==true&&String(r.idSheet||'').trim()===idGasto);
                         if(idx>=0){
                             const localEdit = _sheetEgresos[idx]._editadoLocal && _sheetEgresos[idx]._editadoLocalTs && (Date.now() - _sheetEgresos[idx]._editadoLocalTs < 60000);
                             if(!localEdit){_sheetEgresos[idx]={..._sheetEgresos[idx],...reg};ac++;}
                         }else{_sheetEgresos.push(reg);ag++;}
                         window._sheetEgresos = _sheetEgresos;
                     });
+                    // Quitar copias locales que ya están en el sheet (evita egresos dobles en Registros)
+                    try { window._limpiarEgresosDobles && window._limpiarEgresosDobles(); } catch(e) {}
                     // Extraer géneros únicos de egresos
                     _generosEgrSheet = [...new Set(_sheetEgresos.map(r=>r.genero).filter(Boolean))].sort();
                     window._generosEgrSheet = _generosEgrSheet;
@@ -35751,7 +35755,22 @@ function verDetalleProveedor(tipo, id){
             } catch(e) { return false; }
         }
 
+        window._limpiarEgresosDobles = function() {
+            const arrs = [];
+            try { if (Array.isArray(_sheetEgresos)) arrs.push(_sheetEgresos); } catch(e) {}
+            if (Array.isArray(window._sheetEgresos) && arrs.indexOf(window._sheetEgresos) < 0) arrs.push(window._sheetEgresos);
+            let q = 0;
+            arrs.forEach(arr => {
+                const ids = new Set(arr.filter(r=>r&&r.fromSheet===true&&r.idSheet).map(r=>String(r.idSheet).trim()));
+                for (let i = arr.length - 1; i >= 0; i--) {
+                    const r = arr[i];
+                    if (r && r.fromSheet !== true && r.idSheet && ids.has(String(r.idSheet).trim())) { arr.splice(i, 1); q++; }
+                }
+            });
+            return q;
+        };
         function renderRegistros() {
+            try { window._limpiarEgresosDobles(); } catch(e) {}
             if (window._modoCelular) return; // modo celular: Estadísticas no se calcula
 
             const desde = document.getElementById('regDesde').value;
