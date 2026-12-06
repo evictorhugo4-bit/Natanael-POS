@@ -23880,7 +23880,7 @@ _normalizarPagoVentas();
 
             // ↗↗ Calcular deuda una sola vez por cliente ↗↗
             const _deudaMap = new Map();
-            datos.forEach(c => _deudaMap.set(c.id, _deudaRapida(c)));
+            (filtroClientes ? clientesDB : datos).forEach(c => _deudaMap.set(c.id, _deudaRapida(c)));
             window._deudaMapClientes = _deudaMap;
             if (typeof renderAlertaDeudores === 'function') renderAlertaDeudores();
 
@@ -26493,7 +26493,10 @@ document.getElementById("modalNuevoProducto").classList.add("hidden");
         const r = _sheetIngresos.find(c => c.id === ingEgrAccionId);
         const idSheet = r ? (String(r.idSheet || '').trim() || String(r.IDINGRESOS || '').trim()) : ingEgrAccionId;
         if (idSheet) { _idsIngresoBorrados.add(idSheet); window._idsIngresoBorrados = _idsIngresoBorrados; try { NDB.setItem('natanael_ids_ingreso_borrados', JSON.stringify([..._idsIngresoBorrados])); } catch(e) {} }
-        _sheetIngresos = _sheetIngresos.filter(c => c.id !== ingEgrAccionId);
+        { const _idB = String(idSheet || '').trim();
+          const _fuera = c => c.id === ingEgrAccionId || (_idB && String(c.idSheet || c.IDEGRESOS || c.IDINGRESOS || c.ID_GASTOS || '').trim() === _idB);
+          _sheetIngresos = _sheetIngresos.filter(c => !_fuera(c));
+          try { if (Array.isArray(window._sheetIngresos) && window._sheetIngresos !== _sheetIngresos) window._sheetIngresos.splice(0, window._sheetIngresos.length, ...window._sheetIngresos.filter(c => !_fuera(c))); } catch(e) {} }
         window._sheetIngresos = _sheetIngresos;
         // Borrar del caché guardado en localStorage para que no vuelva al recargar
         _borrarIdDeCache('natanael_ingresos_v1', idSheet || ingEgrAccionId);
@@ -26506,7 +26509,10 @@ document.getElementById("modalNuevoProducto").classList.add("hidden");
         const r = _sheetEgresos.find(c => c.id === ingEgrAccionId);
         const idSheet = r ? (String(r.idSheet || '').trim() || String(r.IDEGRESOS || r.ID_GASTOS || '').trim()) : ingEgrAccionId;
         if (idSheet) { _idsEgresoBorrados.add(idSheet); window._idsEgresoBorrados = _idsEgresoBorrados; try { NDB.setItem('natanael_ids_egreso_borrados', JSON.stringify([..._idsEgresoBorrados])); } catch(e) {} }
-        _sheetEgresos = _sheetEgresos.filter(c => c.id !== ingEgrAccionId);
+        { const _idB = String(idSheet || '').trim();
+          const _fuera = c => c.id === ingEgrAccionId || (_idB && String(c.idSheet || c.IDEGRESOS || c.IDINGRESOS || c.ID_GASTOS || '').trim() === _idB);
+          _sheetEgresos = _sheetEgresos.filter(c => !_fuera(c));
+          try { if (Array.isArray(window._sheetEgresos) && window._sheetEgresos !== _sheetEgresos) window._sheetEgresos.splice(0, window._sheetEgresos.length, ...window._sheetEgresos.filter(c => !_fuera(c))); } catch(e) {} }
         window._sheetEgresos = _sheetEgresos;
         // Borrar del caché guardado en localStorage para que no vuelva al recargar
         _borrarIdDeCache('natanael_egresos_v1', idSheet || ingEgrAccionId);
@@ -28681,45 +28687,71 @@ function _ponerHtmlEstable(widget, html) {
     return true;
 }
 
+// Deudores QUIETO (v2): las tarjetas ya no se rearman en cada sincronización.
+// - Si los clientes con deuda son los mismos: solo se cambian los montos, en su lugar (sin reordenar ni recargar fotos).
+// - Si entra o sale un cliente: se espera a que el cambio se repita (≈10 s) para no mostrar valores a medio sincronizar.
+// - La deuda se calcula siempre con TODOS los clientes (antes un filtro en Clientes cambiaba el cartel).
 function renderAlertaDeudores() {
-    if (window._modoCelular) return; // modo celular: sección oculta, no se calcula
-
+    if (window._modoCelular) return;
     const widget = document.getElementById('widgetDeudores');
     if (!widget) return;
     const clientes = (typeof clientesDB !== 'undefined' ? clientesDB : []) || [];
     const mapaDeuda = window._deudaMapClientes;
-    if (!mapaDeuda || !mapaDeuda.size) { widget.classList.add('hidden'); widget.innerHTML = ''; widget._htmlFuente = ''; return; }
     const conDeuda = [];
-    clientes.forEach(c => {
-        const deuda = mapaDeuda.get(c.id) || 0;
-        if (deuda > 0) conDeuda.push({ c, deuda });
-    });
+    if (mapaDeuda && mapaDeuda.size) clientes.forEach(c => { const deuda = mapaDeuda.get(c.id) || 0; if (deuda > 0.5) conDeuda.push({ c, deuda }); });
     conDeuda.sort((a, b) => (b.deuda - a.deuda) || String(a.c.nombre || '').localeCompare(String(b.c.nombre || '')));
+    const total = conDeuda.reduce((s, x) => s + x.deuda, 0);
+    const firma = conDeuda.map(x => String(x.c.id)).sort().join('|');
+    const yaPintado = Array.isArray(widget._dcIds) && widget.querySelector('[data-dcid]');
+
+    // 1) Mismos clientes: actualizar montos en su lugar
+    if (yaPintado && widget._dcFirma === firma) {
+        clearTimeout(widget._dcTimer); widget._dcPend = null;
+        conDeuda.forEach(({ c, deuda }) => {
+            const card = widget.querySelector('[data-dcid="' + (window.CSS && CSS.escape ? CSS.escape(String(c.id)) : String(c.id)) + '"] .dmonto');
+            const txt = '$' + Utils.fmt(deuda);
+            if (card && card.textContent !== txt) card.textContent = txt;
+        });
+        const tEl = widget.querySelector('.dtotal'); const tTxt = 'Total $' + Utils.fmt(total);
+        if (tEl && tEl.textContent !== tTxt) tEl.textContent = tTxt;
+        window._ultimoTotalDeudores = total; window._ultimaCantDeudores = conDeuda.length;
+        return;
+    }
+
+    // 2) Cambió la lista de clientes: confirmar antes de rearmar (salvo la primera vez)
+    if (yaPintado) {
+        const ahora = Date.now();
+        if (!widget._dcPend || widget._dcPend.firma !== firma) widget._dcPend = { firma, desde: ahora };
+        if (ahora - widget._dcPend.desde < 10000) {
+            clearTimeout(widget._dcTimer);
+            widget._dcTimer = setTimeout(() => { try { renderAlertaDeudores(); } catch(e) {} }, 10500 - (ahora - widget._dcPend.desde));
+            return;
+        }
+    }
+    clearTimeout(widget._dcTimer); widget._dcPend = null;
+    widget._dcFirma = firma;
+    widget._dcIds = conDeuda.map(x => String(x.c.id));
+    window._ultimoTotalDeudores = total; window._ultimaCantDeudores = conDeuda.length;
     if (!conDeuda.length) {
-        widget.classList.add('hidden'); widget.innerHTML = ''; widget._htmlFuente = '';
-        window._ultimoTotalDeudores = 0; window._ultimaCantDeudores = 0;
+        widget.classList.add('hidden'); widget.innerHTML = ''; widget._htmlFuente = ''; widget._dcIds = null;
         try { NDB.setItem('natanael_widget_deudores_v1', JSON.stringify({ html: '', ts: Date.now() })); } catch(e) {}
         return;
     }
-    const total = conDeuda.reduce((s, x) => s + x.deuda, 0);
-    window._ultimoTotalDeudores = total;
-    window._ultimaCantDeudores = conDeuda.length;
-    console.log('[Deudores] total=' + total + ' clientes=' + conDeuda.length + ' fuente=' + (window._sheetVentas && window._sheetVentas.length) + 'ventas/' + (window._pagoVentasSheet && window._pagoVentasSheet.length) + 'pagos');
     const colores = ['#ef4444','#f97316','#eab308','#8b5cf6','#ec4899','#06b6d4'];
-    const tarjetas = conDeuda.map(({ c, deuda }) => {
+    const _tarjeta = ({ c, deuda }) => {
         const iniciales = (c.nombre || '?').split(' ').slice(0,2).map(w => w[0]||'').join('').toUpperCase();
         const color = colores[(c.nombre||'').charCodeAt(0) % colores.length];
         const av = c.imagen
             ? `<img src="${c.imagen}" style="width:2rem;height:2rem;border-radius:9999px;object-fit:cover" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div style="display:none;width:2rem;height:2rem;border-radius:9999px;background:${color}20;border:1px solid ${color}50;align-items:center;justify-content:center;font-size:10px;font-weight:900;color:${color}">${iniciales}</div>`
             : `<div style="width:2rem;height:2rem;border-radius:9999px;background:${color}20;border:1px solid ${color}50;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:900;color:${color}">${iniciales}</div>`;
         const idSafe = String(c.id||c.nombre||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
-        return `<div onclick="typeof abrirModalCliente==='function'&&abrirModalCliente('${idSafe}')" style="display:inline-flex;align-items:center;gap:8px;background:linear-gradient(145deg,#141b2e,var(--s-900,#0f172a));border:1px solid #3f1e1e;border-radius:13px;padding:7px 11px;flex-shrink:0;cursor:pointer;box-shadow:0 3px 8px -3px rgba(0,0,0,.5);transition:transform .15s;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">${av}<div style="line-height:1.2"><div style="font-size:10px;font-weight:900;color:#e2e8f0;text-transform:uppercase;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.nombre||'?'}</div><div style="font-size:11px;font-weight:900;color:#ef4444">$${Utils.fmt(deuda)}</div></div></div>`;
-    }).join('');
-    _ponerHtmlEstable(widget, `<div style="background:linear-gradient(145deg,#1a0e0e,#140a0a);border:1px solid rgba(239,68,68,0.35);border-radius:18px;padding:12px 16px;margin-bottom:4px;box-shadow:0 8px 22px -10px rgba(239,68,68,.35)"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:6px"><div style="display:flex;align-items:center;gap:9px"><span style="width:32px;height:32px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:15px;background:linear-gradient(145deg,#ef4444,#991b1b);box-shadow:0 4px 10px -2px rgba(239,68,68,.6);">🔴</span><span style="font-size:10px;font-weight:900;color:#f87171;text-transform:uppercase;letter-spacing:.1em">Deudores</span><span style="font-size:9px;font-weight:700;background:#3f1e1e;color:#fca5a5;padding:2px 8px;border-radius:999px">${conDeuda.length} cliente${conDeuda.length!==1?'s':''}</span></div><span style="font-size:14px;font-weight:900;color:#ef4444">Total $${Utils.fmt(total)}</span></div><div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px" class="custom-scrollbar">${tarjetas}</div></div>`);
+        return `<div data-dcid="${Utils.escHtml(String(c.id))}" onclick="typeof abrirModalCliente==='function'&&abrirModalCliente('${idSafe}')" style="display:inline-flex;align-items:center;gap:8px;background:linear-gradient(145deg,#141b2e,var(--s-900,#0f172a));border:1px solid #3f1e1e;border-radius:13px;padding:7px 11px;flex-shrink:0;cursor:pointer;box-shadow:0 3px 8px -3px rgba(0,0,0,.5);transition:transform .15s;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">${av}<div style="line-height:1.2"><div style="font-size:10px;font-weight:900;color:#e2e8f0;text-transform:uppercase;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.nombre||'?'}</div><div class="dmonto" style="font-size:11px;font-weight:900;color:#ef4444">$${Utils.fmt(deuda)}</div></div></div>`;
+    };
+    const sc = widget.querySelector('.custom-scrollbar'); const x = sc ? sc.scrollLeft : 0;
+    widget.innerHTML = `<div style="background:linear-gradient(145deg,#1a0e0e,#140a0a);border:1px solid rgba(239,68,68,0.35);border-radius:18px;padding:12px 16px;margin-bottom:4px;box-shadow:0 8px 22px -10px rgba(239,68,68,.35)"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:6px"><div style="display:flex;align-items:center;gap:9px"><span style="width:32px;height:32px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:15px;background:linear-gradient(145deg,#ef4444,#991b1b);box-shadow:0 4px 10px -2px rgba(239,68,68,.6);">🔴</span><span style="font-size:10px;font-weight:900;color:#f87171;text-transform:uppercase;letter-spacing:.1em">Deudores</span><span style="font-size:9px;font-weight:700;background:#3f1e1e;color:#fca5a5;padding:2px 8px;border-radius:999px"><span class="dcant">${conDeuda.length} cliente${conDeuda.length!==1?'s':''}</span></span></div><span class="dtotal" style="font-size:14px;font-weight:900;color:#ef4444">Total $${Utils.fmt(total)}</span></div><div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px" class="custom-scrollbar">${conDeuda.map(_tarjeta).join('')}</div></div>`;
+    widget._htmlFuente = widget.innerHTML;
+    const sc2 = widget.querySelector('.custom-scrollbar'); if (sc2 && x) sc2.scrollLeft = x;
     widget.classList.remove('hidden');
-    // Igual que Alerta Comprar: guardar el resultado ya calculado para
-    // pintarlo al toque la próxima vez, sin depender de que ventas/pagos
-    // estén completos en el caché en ese momento.
     try { NDB.setItem('natanael_widget_deudores_v1', JSON.stringify({ html: widget.innerHTML, ts: Date.now() })); } catch(e) {}
 }
 
@@ -35639,12 +35671,12 @@ function verDetalleProveedor(tipo, id){
                 renderRegistros();
                 if (_id) (async()=>{ try { await eliminarEnSheet('compra', _id); } catch(e){} })();
             } else if (tipo === 'INGRESO') {
-                if (window._sheetIngresos) window._sheetIngresos = window._sheetIngresos.filter(r => String(r.idSheet||r.id||'').trim() !== _id);
+                if (window._sheetIngresos) window._sheetIngresos = window._sheetIngresos.filter(r => String(r.idSheet||r.id||'').trim() !== _id); try { _sheetIngresos = window._sheetIngresos; } catch(e) {}
                 mostrarToast('✅ Ingreso eliminado', 'success');
                 renderRegistros();
                 if (_id) (async()=>{ try { await eliminarEnSheet('ingreso', _id); } catch(e){} })();
             } else if (tipo === 'EGRESO') {
-                if (window._sheetEgresos) window._sheetEgresos = window._sheetEgresos.filter(r => String(r.idSheet||r.id||'').trim() !== _id);
+                if (window._sheetEgresos) window._sheetEgresos = window._sheetEgresos.filter(r => String(r.idSheet||r.id||'').trim() !== _id); try { _sheetEgresos = window._sheetEgresos; } catch(e) {}
                 mostrarToast('✅ Egreso eliminado', 'success');
                 renderRegistros();
                 if (_id) (async()=>{ try { await eliminarEnSheet('egreso', _id); } catch(e){} })();
