@@ -46814,7 +46814,7 @@ window.spToggleColumnas = function () {
   }
   window._actualizarBotonPagoVenta = actualizarBoton;
 
-  var _desdeVenta = false, _prevDetalle = null;
+  var _desdeVenta = false, _prevDetalle = null, _confirmando = false;
   window.abrirPagoClienteVenta = function() {
     var c = clienteActual();
     if (!c) { mostrarToast('Elegí un cliente primero', 'error'); return; }
@@ -46841,7 +46841,8 @@ window.spToggleColumnas = function () {
   function terminar() {
     if (!_desdeVenta) return;
     _desdeVenta = false;
-    try { clienteDetalleId = _prevDetalle; } catch (e) {}
+    // Sin ficha de cliente abierta: así, al terminar el pago, NO se abre el detalle del cliente (se queda en la venta)
+    try { clienteDetalleId = null; } catch (e) {}
     var m = document.getElementById('modalPagoRapido'); if (m) m.style.removeProperty('z-index');
   }
   function envolver() {
@@ -46851,7 +46852,9 @@ window.spToggleColumnas = function () {
     var nuevo = async function() {
       if (!_desdeVenta) return orig.apply(this, arguments);
       var monto = parseFloat((document.getElementById('pagoRapidoMonto') || {}).value) || 0;
-      var r = await orig.apply(this, arguments);
+      var r;
+      _confirmando = true;
+      try { r = await orig.apply(this, arguments); } finally { _confirmando = false; }
       // si el pago se hizo (el modal se cerró), volver a la venta y refrescar la deuda
       var m = document.getElementById('modalPagoRapido');
       var cerrado = m && !m.classList.contains('modal-active');
@@ -46867,7 +46870,7 @@ window.spToggleColumnas = function () {
     document.addEventListener('click', function(e){
       var m = document.getElementById('modalPagoRapido');
       if (!_desdeVenta || !m) return;
-      setTimeout(function(){ if (_desdeVenta && !m.classList.contains('modal-active')) terminar(); }, 50);
+      setTimeout(function(){ if (_desdeVenta && !_confirmando && !m.classList.contains('modal-active')) terminar(); }, 50);
     }, true);
     // el botón aparece/desaparece cada vez que cambia el cliente (todas esas acciones redibujan el carrito)
     var rc = window.renderCarrito;
