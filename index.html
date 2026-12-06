@@ -5452,7 +5452,10 @@ CONFIRMAR PAGO
             <div class="flex-1 flex flex-col md:flex-row overflow-hidden">
                 <div class="flex-1 p-6 overflow-y-auto custom-scrollbar border-r border-slate-700 space-y-6">
                     <div class="space-y-2 relative">
-                        <label class="text-[10px] font-black text-emerald-500 uppercase tracking-widest italic">Cliente</label>
+                        <div style="display:flex;align-items:center;gap:12px;">
+                            <label class="text-[10px] font-black text-emerald-500 uppercase tracking-widest italic">Cliente</label>
+                            <button type="button" id="btnPagoClienteVenta" onclick="abrirPagoClienteVenta()" style="display:none;align-items:center;gap:6px;padding:5px 14px;border-radius:10px;background:#059669;color:#fff;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.05em;border:0;cursor:pointer;">💵 Pago</button>
+                        </div>
                         <div class="relative flex items-center">
                           <input type="text" id="inputCliente" placeholder="Buscar cliente existente..." autocomplete="off" oninput="manejarClienteVentaInput(this.value)" onfocus="filtrarClientesVenta(this.value);actualizarPosicionClearCliente()" onblur="setTimeout(()=>{ 
  validarClienteVentaInput(false);
@@ -46792,6 +46795,86 @@ window.spToggleColumnas = function () {
   }
   function iniciar(){ if (!window._modoCelular) return; marcar(); envolver(); atajo(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+})();
+</script>
+<script id="pagoClienteVentaScript">
+// ↗↗ PAGO DESDE "REGISTRAR VENTA": con el cliente elegido aparece "💵 Pago". Abre el mismo Pago rápido
+// de Clientes, pero solo con las VENTAS que debe (se registra en PAGO VENTAS, de la más vieja a la más nueva).
+// Al terminar se queda en la venta y se actualiza el cartel de deuda. ↗↗
+(function(){
+  var ESPECIALES = ['PUBLICO GENERAL', 'CASA ERAZO', 'ERROR VENTAS', 'ERROR VENTA'];
+  function clienteActual() {
+    var nom = String((document.getElementById('inputCliente') || {}).value || '').trim().toUpperCase();
+    if (!nom || ESPECIALES.indexOf(nom) !== -1) return null;
+    try { return (clientesDB || []).find(function(x){ return String(x.nombre || '').trim().toUpperCase() === nom; }) || null; } catch (e) { return null; }
+  }
+  function actualizarBoton() {
+    var b = document.getElementById('btnPagoClienteVenta'); if (!b) return;
+    b.style.display = clienteActual() ? 'inline-flex' : 'none';
+  }
+  window._actualizarBotonPagoVenta = actualizarBoton;
+
+  var _desdeVenta = false, _prevDetalle = null;
+  window.abrirPagoClienteVenta = function() {
+    var c = clienteActual();
+    if (!c) { mostrarToast('Elegí un cliente primero', 'error'); return; }
+    _desdeVenta = true;
+    try { _prevDetalle = clienteDetalleId; clienteDetalleId = c.id; } catch (e) {}
+    // Abrir el pago SIN cerrar la ventana de la venta (normalmente abrir un modal cierra los demás)
+    var _tm = window.toggleModal;
+    window.toggleModal = function(id, show) {
+      if (id === 'modalPagoRapido' && show) { var el = document.getElementById(id); if (el) el.classList.add('modal-active'); return; }
+      return _tm.apply(this, arguments);
+    };
+    try { abrirPagoRapido(); } finally { window.toggleModal = _tm; }
+    try {
+      // solo ventas (no préstamos de Ingresos negocio)
+      _pagoRapidoPendientes = (_pagoRapidoPendientes || []).filter(function(p){ return p.tipo === 'venta'; });
+      var total = _pagoRapidoPendientes.reduce(function(s, p){ return s + p.saldo; }, 0);
+      var el = document.getElementById('pagoRapidoDeudaTotal'); if (el) el.textContent = '$' + Utils.fmt(total);
+      var m = document.getElementById('modalPagoRapido'); if (m) m.style.setProperty('z-index', '2147483000', 'important');
+      setTimeout(function(){ var i = document.getElementById('pagoRapidoMonto'); if (i) i.focus(); }, 100);
+      if (!_pagoRapidoPendientes.length) mostrarToast(c.nombre + ' no tiene ventas pendientes de pago', 'error');
+    } catch (e) { console.warn('pago desde venta', e); }
+  };
+
+  function terminar() {
+    if (!_desdeVenta) return;
+    _desdeVenta = false;
+    try { clienteDetalleId = _prevDetalle; } catch (e) {}
+    var m = document.getElementById('modalPagoRapido'); if (m) m.style.removeProperty('z-index');
+  }
+  function envolver() {
+    if (typeof window.confirmarPagoRapido !== 'function' || typeof window.renderCarrito !== 'function') return setTimeout(envolver, 400);
+    if (window.confirmarPagoRapido._pv) return;
+    var orig = window.confirmarPagoRapido;
+    var nuevo = async function() {
+      if (!_desdeVenta) return orig.apply(this, arguments);
+      var monto = parseFloat((document.getElementById('pagoRapidoMonto') || {}).value) || 0;
+      var r = await orig.apply(this, arguments);
+      // si el pago se hizo (el modal se cerró), volver a la venta y refrescar la deuda
+      var m = document.getElementById('modalPagoRapido');
+      var cerrado = m && !m.classList.contains('modal-active');
+      if (cerrado || monto <= 0) {
+        terminar();
+        try { if (typeof renderClientes === 'function') renderClientes(); } catch (e) {}
+        try { renderCarrito(); } catch (e) {}
+      }
+      return r;
+    };
+    nuevo._pv = true; window.confirmarPagoRapido = nuevo;
+    // cerrar el pago rápido sin pagar también devuelve todo a como estaba
+    document.addEventListener('click', function(e){
+      var m = document.getElementById('modalPagoRapido');
+      if (!_desdeVenta || !m) return;
+      setTimeout(function(){ if (_desdeVenta && !m.classList.contains('modal-active')) terminar(); }, 50);
+    }, true);
+    // el botón aparece/desaparece cada vez que cambia el cliente (todas esas acciones redibujan el carrito)
+    var rc = window.renderCarrito;
+    window.renderCarrito = function() { var x = rc.apply(this, arguments); try { actualizarBoton(); } catch (e) {} return x; };
+    try { var inp = document.getElementById('inputCliente'); if (inp) inp.addEventListener('input', actualizarBoton); } catch (e) {}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', envolver); else envolver();
 })();
 </script>
 </body>
