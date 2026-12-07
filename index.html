@@ -10249,8 +10249,23 @@ if (indicator) indicator.classList.remove('hidden');
                 if (!ids.size) return;
                 const ahora = Date.now();
                 const vistoId = new Set();
+                const _edadMs = function(r) {
+                    if (r._localTs) return ahora - r._localTs;
+                    try {
+                        const t = String(parseFechaNum(r.fechaISO || r.fecha || '') || '');
+                        if (t.length >= 8) return ahora - new Date(+t.slice(0,4), +t.slice(4,6) - 1, +t.slice(6,8), +(t.slice(8,10)||0), +(t.slice(10,12)||0), +(t.slice(12,14)||0)).getTime();
+                    } catch (e) {}
+                    return 0;
+                };
                 for (let i = arr.length - 1; i >= 0; i--) {
                     const r = arr[i];
+                    // Registro creado en la app (ej. Comida Familiar) que NO está en el Sheet: si ya pasaron
+                    // más de 10 minutos, el Sheet manda (se borró a mano o nunca llegó) y se saca de la app.
+                    if (r && r.fromSheet !== true) {
+                        const idL = String(r.idSheet || '').trim();
+                        if (idL && !ids.has(idL) && _edadMs(r) > 600000) { arr.splice(i, 1); quitados++; }
+                        continue;
+                    }
                     if (!r || r.fromSheet !== true) continue;
                     const idS = String(r.idSheet || '').trim();
                     if (!idS) continue;
@@ -10263,8 +10278,11 @@ if (indicator) indicator.classList.remove('hidden');
             };
             try { _proc(filasIng, _sheetIngresos, ['IDINGRESOS','Id_Ingresos','ID_INGRESOS'], 'vistaIngresos', 'ingreso'); } catch (e) {}
             try { _proc(filasEgr, _sheetEgresos, ['IDEGRESOS','Id_Gastos','ID_GASTOS'], 'vistaEgresos', 'egreso'); } catch (e) {}
+            try { if (Array.isArray(window._sheetEgresos) && window._sheetEgresos !== _sheetEgresos) _proc(filasEgr, window._sheetEgresos, ['IDEGRESOS','Id_Gastos','ID_GASTOS'], 'vistaEgresos', 'egreso'); } catch (e) {}
+            try { if (Array.isArray(window._sheetIngresos) && window._sheetIngresos !== _sheetIngresos) _proc(filasIng, window._sheetIngresos, ['IDINGRESOS','Id_Ingresos','ID_INGRESOS'], 'vistaIngresos', 'ingreso'); } catch (e) {}
             if (quitados) {
                 window._sheetIngresos = _sheetIngresos; window._sheetEgresos = _sheetEgresos;
+                try { if (typeof _guardarCache === 'function') _guardarCache(); } catch (e) {}
                 try {
                     const vi = document.getElementById('vistaIngresos'); if (vi && !vi.classList.contains('hidden')) renderIngEgr('ingreso');
                     const ve = document.getElementById('vistaEgresos');  if (ve && !ve.classList.contains('hidden')) renderIngEgr('egreso');
@@ -46987,7 +47005,7 @@ window.spToggleColumnas = function () {
       fetchSheets({ method: 'POST', body: JSON.stringify(cuerpo) });
       // se ve al instante en la app (la sincronización lo confirma después)
       try {
-        (window._sheetEgresos || _sheetEgresos).push({ id: id, idSheet: id, fecha: f, fechaISO: f, proveedor: 'COMIDA FAMILIAR', supercategoria: 'COMIDA FAMILIAR', concepto: 'COMIDA FAMILIAR', categoria: 'COMIDA FAMILIAR', subcategoria: 'BLOQUE 1', detalle: '', total: monto, efectivo: monto, credito: 0, estado: 'FINALIZADO', formaPago: 'EFECTIVO', items: [] });
+        (window._sheetEgresos || _sheetEgresos).push({ _localTs: Date.now(), id: id, idSheet: id, fecha: f, fechaISO: f, proveedor: 'COMIDA FAMILIAR', supercategoria: 'COMIDA FAMILIAR', concepto: 'COMIDA FAMILIAR', categoria: 'COMIDA FAMILIAR', subcategoria: 'BLOQUE 1', detalle: '', total: monto, efectivo: monto, credito: 0, estado: 'FINALIZADO', formaPago: 'EFECTIVO', items: [] });
       } catch (e) {}
       mostrarToast('✅ Comida Familiar de $' + fmt(monto) + ' registrada en Egresos');
       try { if (typeof calcularWidgetGastoFamiliar === 'function') calcularWidgetGastoFamiliar(); } catch (e) {}
