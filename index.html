@@ -8095,8 +8095,8 @@ _sheetEgresosNegocio.forEach(e => {
                 }
             }
         }
-        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbwFpi58MD8ZADXOjUjcUM-1o49gXm9yupzLICQLsmOuetHf_CGupqQchfH2Fz5XAiwa/exec';
-        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbwFpi58MD8ZADXOjUjcUM-1o49gXm9yupzLICQLsmOuetHf_CGupqQchfH2Fz5XAiwa/exec';
+        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbzrvRHELAkMmkl3VKT137HXSpQKHRnOrd8nK0587OUIFk-b3IjXfTYkxZX7uVuje5ip/exec';
+        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbzrvRHELAkMmkl3VKT137HXSpQKHRnOrd8nK0587OUIFk-b3IjXfTYkxZX7uVuje5ip/exec';
         // ↗↗ COLA DE ENV?OS PENDIENTES ↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗
         // Cuando no hay internet, los POSTs se guardan en NDB.
         // Al recuperar conexión se reenvían automáticamente.
@@ -9149,8 +9149,8 @@ _sheetEgresosNegocio.forEach(e => {
                     try { data = JSON.parse(txt); } catch (e) {}
 
                     if (data && data.ok) {
-                        mostrarToast('✅ Eliminado en Sheet', 'success');
-                        return { ok: true, payload: payloadObj };
+                        if (!(data.eliminadas === 0)) mostrarToast('✅ Eliminado en Sheet', 'success');
+                        return { ok: true, payload: payloadObj, data };
                     }
 
                     const msg = (data && (data.error || data.message)) ? String(data.error || data.message) : txt;
@@ -10032,6 +10032,7 @@ window._catsEgrSheet = _catsEgrSheet;
                         };
 
                         if (sheetReg.idSheet && (window._idsEgresoBorrados||new Set()).has(sheetReg.idSheet)) return;
+                        if (!sheetReg.idSheet && (window._idsEgresoBorrados||new Set()).has('K:' + key)) return;
                         const idx = _sheetEgresos.findIndex(r => r.id === id);
                         if (idx >= 0) {
                             const localEdit = _sheetEgresos[idx]._editadoLocal && _sheetEgresos[idx]._editadoLocalTs && (Date.now() - _sheetEgresos[idx]._editadoLocalTs < 60000);
@@ -10346,6 +10347,7 @@ if (indicator) indicator.classList.remove('hidden');
                             ticket:String(row['TICKET']||'').trim()||null,
                             fromSheet:true,items:[]};
                         if (idGasto && (window._idsEgresoBorrados||new Set()).has(idGasto)) return;
+                        if (!idGasto && (window._idsEgresoBorrados||new Set()).has('K:' + key)) return;
                         let idx=_sheetEgresos.findIndex(r=>r.id===id);
                         // registro local (ej. Comida Familiar) que ya llegó del sheet: se reemplaza, no se duplica
                         if(idx<0&&idGasto) idx=_sheetEgresos.findIndex(r=>r&&r.fromSheet!==true&&String(r.idSheet||'').trim()===idGasto);
@@ -26517,8 +26519,22 @@ document.getElementById("modalNuevoProducto").classList.add("hidden");
         // Borrar del caché guardado en localStorage para que no vuelva al recargar
         _borrarIdDeCache('natanael_egresos_v1', idSheet || ingEgrAccionId);
         _borrarIdDeCache('natanael_egresos_v1', ingEgrAccionId);
+        const _sinId = !String(idSheet || '').trim() || String(idSheet) === String(ingEgrAccionId) && /^sheet_EG_/.test(String(idSheet));
+        if (_sinId && r) {
+            // la fila del sheet no tiene IDEGRESOS: se borra por FECHA + SUPER CATEGORIA + PAGO TOTAL
+            const _k = 'K:' + String(r.fechaISO || '').trim() + '|' + String(r.proveedor || '').trim().toUpperCase() + '|' + (Number(r.total) || 0);
+            _idsEgresoBorrados.add(_k); window._idsEgresoBorrados = _idsEgresoBorrados;
+            try { NDB.setItem('natanael_ids_egreso_borrados', JSON.stringify([..._idsEgresoBorrados])); } catch(e) {}
+            _sheetEgresos = _sheetEgresos.filter(c => !(c.fromSheet && !String(c.idSheet||'').trim() && String(c.fechaISO||'').trim() === String(r.fechaISO||'').trim() && String(c.proveedor||'').trim().toUpperCase() === String(r.proveedor||'').trim().toUpperCase() && (Number(c.total)||0) === (Number(r.total)||0)));
+            window._sheetEgresos = _sheetEgresos;
+            fetch(SHEETS_URL2, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ tipo: 'eliminar_egreso_sin_id', fecha: String(r.fechaISO || '').trim(), supercategoria: String(r.proveedor || '').trim(), total: Number(r.total) || 0 }) })
+                .then(x => x.text()).then(t => { try { return JSON.parse(t); } catch(e) { return { ok: false, error: t }; } })
+                .then(d => { if (d && d.ok && d.eliminadas > 0) mostrarToast('✅ Eliminado en Sheet', 'success'); else mostrarToast('⚠️ El sheet no encontró ese egreso (fila sin IDEGRESOS). Respuesta: ' + JSON.stringify(d || {}).slice(0, 120), 'error'); })
+                .catch(e => mostrarToast('❌ Sheet error al borrar egreso: ' + (e && e.message || e), 'error'));
+        } else
         eliminarEnSheet('egreso', idSheet).then(res => {
             if (!res || !res.ok) mostrarToast('❌ Sheet error al borrar egreso: ' + (res && res.error ? res.error : 'sin respuesta'), 'error');
+            else if (res && res.data && res.data.eliminadas === 0) mostrarToast('⚠️ El sheet no encontró el egreso con IDEGRESOS ' + idSheet, 'error');
         });
         renderIngEgr('egreso');
     }
@@ -32441,7 +32457,10 @@ const idCliente = cli ? (cli.id || cli.idSheet || '') : '';
         function eliminarIngEgr(tipo, id) {
             ingEgrAccionId = id; ingEgrTipo = tipo;
             const db = tipo === 'ingreso' ? _sheetIngresos : _sheetEgresos;
-            const r = db.find(c => c.id === id); if (!r) return;
+            const dbW = (tipo === 'ingreso' ? window._sheetIngresos : window._sheetEgresos) || [];
+            let r = db.find(c => c.id === id) || dbW.find(c => c.id === id);
+            if (r && !db.includes(r)) { try { db.push(r); } catch(e) {} }
+            if (!r) { mostrarToast('No encontré ese registro en la app (id ' + id + '). Tocá sincronizar y probá de nuevo.', 'error'); return; }
             document.getElementById('tituloEliminarIngEgr').textContent = `Eliminar ${tipo==='ingreso'?'Ingreso':'Egreso'}`;
             document.getElementById('descEliminarIngEgr').textContent = `${r.fecha} · ${r.proveedor} · $${Utils.fmt(r.total)}`;
             toggleModal('modalEliminarIngEgr', true);
