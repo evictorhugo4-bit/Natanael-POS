@@ -17663,7 +17663,19 @@ if (indicator) indicator.classList.remove('hidden');
                     'EFECTIVO'
                 );
 
-                const totalEntradas = efVentasDirecto + efPagoVentas + efIngPersonal + efPagoIngresos + efIngNeg + efPagoIngNeg;
+                // A FAVOR de clientes: lo que dejan los clientes a favor (cada vez que su saldo sube), por fecha
+                let efAFavor = 0;
+                try {
+                    window._registrarMovsAFavor && window._registrarMovsAFavor();
+                    const _p2 = n => String(n).padStart(2, '0');
+                    (window._leerMovsAFavor ? window._leerMovsAFavor() : []).forEach(m => {
+                        const d = new Date(m.ts || 0);
+                        const f = d.getFullYear() + '-' + _p2(d.getMonth() + 1) + '-' + _p2(d.getDate()) + 'T' + _p2(d.getHours()) + ':' + _p2(d.getMinutes()) + ':' + _p2(d.getSeconds());
+                        if (_efEnRango(f)) efAFavor += Number(m.monto) || 0;
+                    });
+                } catch(e) {}
+
+                const totalEntradas = efVentasDirecto + efPagoVentas + efIngPersonal + efPagoIngresos + efIngNeg + efPagoIngNeg + efAFavor;
 
                 // ↗↗ SALIDAS ↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗
                 // 7. Pago efectivo de COMPRAS
@@ -17713,7 +17725,7 @@ if (indicator) indicator.classList.remove('hidden');
                 const efPagoComprasOrig = _efSumaMontoPagosOriginal(window._sheetPagoCompras || [], null);
                 const efPagoEgresosOrig = _efSumaMontoPagosOriginal(window._sheetPagoEgresos || [], null);
                 const efPagoEgrNegOrig = _efSumaMontoPagosOriginal([...(_pagoEgrNegSheet || [])], 'EFECTIVO');
-                const totalEntradasOrig = efVentasDirecto + efPagoVentasOrig + efIngPersonal + efPagoIngresosOrig + efIngNeg + efPagoIngNegOrig;
+                const totalEntradasOrig = efVentasDirecto + efPagoVentasOrig + efIngPersonal + efPagoIngresosOrig + efIngNeg + efPagoIngNegOrig + efAFavor;
                 const totalSalidasOrig = efCompras + efPagoComprasOrig + efEgrPersonal + efPagoEgresosOrig + efEgrNeg + efPagoEgrNegOrig + negEgresosCasaErazoGlobal;
                 const netoOrig = totalEntradasOrig - totalSalidasOrig;
 
@@ -17820,7 +17832,7 @@ if (indicator) indicator.classList.remove('hidden');
                     }, 0);
                 const negIngresosNegocio = negIngresosNegocioBase;
 
-                let negTotalIngresos = negVentasEfectivo + negPagoVentas + negIngresosNegocio + negPagoIngresosNegocio;
+                let negTotalIngresos = negVentasEfectivo + negPagoVentas + negIngresosNegocio + negPagoIngresosNegocio + efAFavor;
 
                 // === NEGOCIO EGRESOS ===
                 // D) COMPRAS EFECTIVO:
@@ -17885,7 +17897,8 @@ if (indicator) indicator.classList.remove('hidden');
                     _efFila('Ventas Efectivo (sin ganancias)', negVentasEfectivo) +
                     _efFila('Pago Ventas',         negPagoVentas) +
                     _efFila('Ingresos del Negocio', negIngresosNegocio) +
-                    _efFila('Pago Ingresos del Negocio', negPagoIngresosNegocio);
+                    _efFila('Pago Ingresos del Negocio', negPagoIngresosNegocio) +
+                    _efFila('A Favor de Clientes', efAFavor);
 
                 const negEgrDiv = document.getElementById('efNegEgresosDetalle');
                 if (negEgrDiv) negEgrDiv.innerHTML =
