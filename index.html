@@ -23572,6 +23572,55 @@ _normalizarPagoVentas();
             toggleModal('modalAFavor', true);
         }
 
+        // ===== Movimientos de A FAVOR (para Efectivo en caja) =====
+        // Se guarda una "foto" del saldo a favor de cada cliente; cuando sube, la diferencia
+        // se anota como entrada de efectivo con fecha y hora (sirve aunque se cargue desde otro equipo).
+        window._leerMovsAFavor = function() {
+            try { const a = JSON.parse(NDB.getItem('natanael_afavor_movs') || '[]'); return Array.isArray(a) ? a : []; } catch(e) { return []; }
+        };
+        window._registrarMovsAFavor = function() {
+            const lista = (typeof clientesDB !== 'undefined' ? clientesDB : []) || [];
+            if (!lista.length) return;
+            let foto = null;
+            try { foto = JSON.parse(NDB.getItem('natanael_afavor_foto') || 'null'); } catch(e) {}
+            const nueva = {};
+            lista.forEach(c => { if (c && c.id != null) nueva[String(c.id)] = Number(c.aFavor) || 0; });
+            if (!foto || typeof foto !== 'object') {
+                // primera vez: los saldos a favor que ya existían cuentan desde el inicio de la caja actual
+                let ini = Date.now();
+                try {
+                    const s = String((typeof cajaControl !== 'undefined' && cajaControl.horaInicio) || '');
+                    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);   // misma lectura (hora local) que usa la caja
+                    const t = m ? new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5], +(m[6]||0)).getTime() : new Date(s).getTime();
+                    if (t) ini = t + 1000;
+                } catch(e) {}
+                const movs0 = [];
+                lista.forEach(c => { const v = Number(c.aFavor) || 0; if (v > 0) movs0.push({ ts: ini, id: String(c.id), nombre: c.nombre || '', monto: v }); });
+                try { NDB.setItem('natanael_afavor_movs', JSON.stringify(movs0)); NDB.setItem('natanael_afavor_foto', JSON.stringify(nueva)); } catch(e) {}
+                return;
+            }
+            const movs = window._leerMovsAFavor();
+            let bajas = {};
+            try { bajas = JSON.parse(NDB.getItem('natanael_afavor_bajas') || '{}') || {}; } catch(e) {}
+            let cambio = false;
+            Object.keys(nueva).forEach(id => {
+                const antes = Number(foto[id]) || 0, ahora = nueva[id];
+                if (ahora > antes + 0.009) {
+                    movs.push({ ts: Date.now(), id, nombre: (lista.find(c => String(c.id) === id) || {}).nombre || '', monto: Math.round((ahora - antes) * 100) / 100 });
+                    delete bajas[id]; cambio = true;
+                } else if (ahora < antes - 0.009) {
+                    // una baja se acepta recién si dura 2 minutos (evita contar dos veces por datos a medio sincronizar)
+                    if (!bajas[id] || bajas[id].v !== ahora) { bajas[id] = { v: ahora, desde: Date.now() }; nueva[id] = antes; }
+                    else if (Date.now() - bajas[id].desde < 120000) nueva[id] = antes;
+                    else { delete bajas[id]; cambio = true; }
+                } else if (bajas[id]) { delete bajas[id]; }
+            });
+            try { NDB.setItem('natanael_afavor_bajas', JSON.stringify(bajas)); } catch(e) {}
+            if (!cambio) return;
+            const limite = Date.now() - 45 * 86400000;   // se guardan 45 días
+            try { NDB.setItem('natanael_afavor_movs', JSON.stringify(movs.filter(m => (m.ts || 0) > limite))); NDB.setItem('natanael_afavor_foto', JSON.stringify(nueva)); } catch(e) {}
+        };
+
         function guardarAFavor() {
             const id = _aFavorClienteId;
             if (!id) return;
@@ -23581,6 +23630,7 @@ _normalizarPagoVentas();
             clientesDB[idx].aFavor = monto;
             window.clientesDB = clientesDB;
             if (typeof renderAlertaAFavor === 'function') renderAlertaAFavor();
+            try { window._registrarMovsAFavor(); if (typeof kpiCajaActualizar === 'function') kpiCajaActualizar(); } catch(e) {}
 
             // Enviar al Sheet (columna A FAVOR)
             const c = clientesDB[idx];
@@ -32896,7 +32946,12 @@ function obtenerDetalleCaja() {
     const pagoEgrEf    = sumar(pagoEgrEfArr,    p => Number(p.monto)||Number(p.MONTO)||0);
     const pagoEgrNegEf = sumar(pagoEgrNegEfArr, p => Number(p.monto)||Number(p.MONTO)||0);
 
-    const entradas = ventasEf + ingresosEf + ingNegEf + pagoVentasEf + pagoIngEf + pagoIngNegEf;
+    // A FAVOR de clientes: cada vez que el saldo a favor de un cliente SUBE, esa plata entró a la caja
+    try { window._registrarMovsAFavor && window._registrarMovsAFavor(); } catch(e) {}
+    const aFavorEfArr = (window._leerMovsAFavor ? window._leerMovsAFavor() : []).filter(m => !desdeTs || (m.ts || 0) > desdeTs);
+    const aFavorEf    = sumar(aFavorEfArr, m => Number(m.monto) || 0);
+
+    const entradas = ventasEf + ingresosEf + ingNegEf + pagoVentasEf + pagoIngEf + pagoIngNegEf + aFavorEf;
     const salidas  = comprasEf + egresosEf + egrNegEf + pagoCompEf + pagoEgrEf + pagoEgrNegEf;
     const inicial  = parseFloat(cajaControl.montoInicial) || 0;
     const total    = inicial + entradas - salidas;
@@ -33182,6 +33237,10 @@ function obtenerDetalleCaja() {
         });
     });
 
+    aFavorEfArr.forEach(m => {
+        const cli = (typeof clientesDB !== 'undefined' ? clientesDB : []).find(c => String(c.id) === String(m.id)) || {};
+        opsEntradas.push({ tipo: 'A favor cliente', ts: m.ts, fecha: fmtFechaCajaOp(m.ts), detalle: limpiarTextoCaja(m.nombre || cli.nombre), imagen: normalizarImgCaja(cli.foto || ''), inicial: String(m.nombre || 'A').charAt(0).toUpperCase(), monto: Number(m.monto) || 0 });
+    });
     opsEntradas.sort((a, b) => (b.ts || 0) - (a.ts || 0));
     opsSalidas.sort((a, b) => (b.ts || 0) - (a.ts || 0));
 
@@ -33191,7 +33250,8 @@ function obtenerDetalleCaja() {
         { key: 'ingresos_negocio_efectivo', label: 'Ingresos negocio en efectivo', monto: ingNegEf, count: ingNegEfArr.length, ops: opsEntradas.filter(it => it.tipo === 'Ingreso negocio') },
         { key: 'cobros_pago_ventas', label: 'Cobros pago ventas', monto: pagoVentasEf, count: pagoVentasEfArr.length, ops: opsEntradas.filter(it => it.tipo === 'Cobro pago venta') },
         { key: 'cobros_pago_ingresos', label: 'Cobros pago ingresos', monto: pagoIngEf, count: pagoIngEfArr.length, ops: opsEntradas.filter(it => it.tipo === 'Cobro pago ingreso') },
-        { key: 'cobros_pago_ingresos_negocio', label: 'Cobros pago ingresos negocio', monto: pagoIngNegEf, count: pagoIngNegEfArr.length, ops: opsEntradas.filter(it => it.tipo === 'Cobro ingreso negocio') }
+        { key: 'cobros_pago_ingresos_negocio', label: 'Cobros pago ingresos negocio', monto: pagoIngNegEf, count: pagoIngNegEfArr.length, ops: opsEntradas.filter(it => it.tipo === 'Cobro ingreso negocio') },
+        { key: 'a_favor_clientes', label: 'A favor de clientes', monto: aFavorEf, count: aFavorEfArr.length, ops: opsEntradas.filter(it => it.tipo === 'A favor cliente') }
     ].filter(it => it.monto !== 0 || it.count > 0);
     const itemsSalidas = [
         { key: 'compras_efectivo', label: 'Compras en efectivo', monto: comprasEf, count: comprasEfArr.length, ops: opsSalidas.filter(it => it.tipo === 'Compra efectivo') },
