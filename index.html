@@ -43189,6 +43189,7 @@ setTimeout(function() {
     /* ---------- Detalle: que entro y que salio (con imagen y tipo) ---------- */
     function up(x) { return String(x == null ? '' : x).trim().toUpperCase(); }
     function pick(o) { for (var i = 1; i < arguments.length; i++) { var v = o[arguments[i]]; if (v != null && String(v).trim() !== '') return String(v).trim(); } return ''; }
+    function rangoOkG(fo) { return rangoOk(fo); }
     function rangoOk(fo) {
         var d = document.getElementById('efDesde'), h = document.getElementById('efHasta');
         if (!d || !h || !d.value || !h.value) return true;
@@ -43210,9 +43211,20 @@ setTimeout(function() {
         });
         return (u && String(u)[0] !== '[') ? driveUrl(u) : '';
     }
+    // fecha del registro que se está mirando: la anota el filtro de rango y la usa add()
+    var _ultF = 0;
+    function _fechaNumDe(r) {
+        try {
+            var f = (r && typeof r === 'object') ? (r.fechaISO || r.fecha || r.FECHA || r['FECHA ORIGINAL'] || r.fechaOriginal || '') : r;
+            return parseFechaNum(f || '') || 0;
+        } catch (e) { return 0; }
+    }
+    window._efFechaNumDe = _fechaNumDe;
     function movs() {
         var I = [], O = [];
-        function add(arr, g, origen, nombre, sub, monto, tipos) { if (!(monto > 0)) return; arr.push({ g: g, o: origen, n: nombre || 'Sin nombre', s: sub || '', m: monto, t: tipos }); }
+        var _efEnRango = function (r) { _ultF = _fechaNumDe(r); return window._efEnRango(r); };
+        var rangoOk = function (fo) { _ultF = _fechaNumDe(fo); return rangoOkG(fo); };
+        function add(arr, g, origen, nombre, sub, monto, tipos) { if (!(monto > 0)) return; arr.push({ g: g, o: origen, n: nombre || 'Sin nombre', s: sub || '', m: monto, t: tipos, f: _ultF }); }
         var cli = ['cliente', 'cat', 'lista'], pro = ['proveedor', 'cat', 'lista'], cat = ['lista', 'cat', 'cliente', 'proveedor'];
         // ENTRADAS
         (window._sheetVentasRaw || []).forEach(function (r) {
@@ -43299,6 +43311,13 @@ setTimeout(function() {
         VENTA: ['🛒', 'PRODUCTO VENDIDO', '#34d399'], COBRO: ['💳', 'COBRO DE DEUDA', '#22d3ee'], AFAVOR: ['💙', 'A FAVOR DE CLIENTE', '#60a5fa'], INGRESO: ['📥', 'INGRESO', '#a3e635'],
         COMPRA: ['🚚', 'COMPRA DE PRODUCTO', '#fb923c'], PAGOPROV: ['🏭', 'PAGO A PROVEEDOR', '#f472b6'], GASTO: ['🧾', 'GASTO / EGRESO', '#fb7185'], PAGOGASTO: ['💸', 'PAGO DE GASTO', '#f87171']
     };
+    // 20261208144700 -> '08/12/2026 14:47:00'
+    function _fmtFN(f1, f2, c) {
+        var t = function (n) { n = String(n); return { d: n.slice(6, 8) + '/' + n.slice(4, 6) + '/' + n.slice(0, 4), h: n.slice(8, 10) + ':' + n.slice(10, 12) + ':' + n.slice(12, 14) }; };
+        var a = t(f1 || f2), b = t(f2);
+        if (c <= 1 || f1 === f2) return b.d + ' ' + b.h;
+        return a.d === b.d ? a.d + ' · de ' + a.h + ' a ' + b.h : 'del ' + a.d + ' ' + a.h + ' al ' + b.d + ' ' + b.h;
+    }
     function bloque(arr, titulo, color, total) {
         if (!arr.length) return '<div style="flex:1;min-width:300px;"><div style="font-size:11px;font-weight:900;letter-spacing:.15em;color:' + color + ';margin-bottom:8px;">' + titulo + '</div><div style="color:#64748b;font-size:11px;font-weight:700;">Nada en este rango.</div></div>';
         var porG = {};
@@ -43311,8 +43330,9 @@ setTimeout(function() {
             var mapa = {};
             porG[G.g].forEach(function (x) {
                 var k = up(x.n) + '|' + x.o; var e = mapa[k];
-                if (!e) { e = mapa[k] = { n: x.n, o: x.o, s: x.s, m: 0, c: 0, t: x.t }; }
+                if (!e) { e = mapa[k] = { n: x.n, o: x.o, s: x.s, m: 0, c: 0, t: x.t, f1: 0, f2: 0 }; }
                 e.m += x.m; e.c++;
+                if (x.f) { if (!e.f1 || x.f < e.f1) e.f1 = x.f; if (!e.f2 || x.f > e.f2) e.f2 = x.f; }
                 if (x.s && e.s !== x.s && e.s.indexOf('varios') < 0) e.s = (G.g === 'VENTA' || G.g === 'COMPRA') ? 'varios' : e.s;
             });
             var filas = Object.keys(mapa).map(function (k) { return mapa[k]; }).sort(function (a, b) { return b.m - a.m; });
@@ -43324,7 +43344,8 @@ setTimeout(function() {
                 return '<div style="display:flex;align-items:center;gap:10px;padding:7px 8px;border-bottom:1px solid rgba(148,163,184,.12);">' + av +
                     '<div style="min-width:0;flex:1;"><div style="font-size:12px;font-weight:800;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(e.n) + '</div>' +
                     '<div style="font-size:9px;font-weight:700;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + sub +
-                    '<span style="color:' + meta[2] + ';font-weight:900;">' + meta[1] + '</span> · <span style="color:#64748b;">' + e.o + '</span></div></div>' +
+                    '<span style="color:' + meta[2] + ';font-weight:900;">' + meta[1] + '</span> · <span style="color:#64748b;">' + e.o + '</span></div>' +
+                    (e.f2 ? '<div style="font-size:9px;font-weight:800;color:#cbd5e1;font-family:monospace;margin-top:1px;">🕒 ' + _fmtFN(e.f1, e.f2, e.c) + '</div>' : '') + '</div>' +
                     '<div style="font-size:13px;font-weight:900;font-family:monospace;color:' + meta[2] + ';">' + fm(e.m) + '</div></div>';
             };
             var LIM = 6, vis = filas.slice(0, LIM).map(fila).join(''), mas = filas.slice(LIM);
@@ -46958,9 +46979,10 @@ window.spToggleColumnas = function () {
     var I = [], O = [];
     var nm = function (v) { return (typeof parseSheetNum === 'function') ? (parseSheetNum(v) || 0) : (parseFloat(v) || 0); };
     var pk = function (o) { for (var i = 1; i < arguments.length; i++) { var v = o[arguments[i]]; if (v != null && String(v).trim() !== '') return String(v).trim(); } return ''; };
-    var ok = function (r) { var f = (r && typeof r === 'object') ? (r.fechaISO || r.fecha || r.FECHA || r.Fecha) : r; var n = 0; try { n = parseFechaNum(f || ''); } catch (e) { } if (!n) return false; var d = num2date(n); return d >= ini && d < fin; };
+    var zf = 0;
+    var ok = function (r) { var f = (r && typeof r === 'object') ? (r.fechaISO || r.fecha || r.FECHA || r.Fecha) : r; var n = 0; try { n = parseFechaNum(f || ''); } catch (e) { } zf = n || 0; if (!n) return false; var d = num2date(n); return d >= ini && d < fin; };
     var val = function (ef, cr, tot) { ef = Number(ef) || 0; cr = Number(cr) || 0; tot = Number(tot) || 0; return modo === 'ef' ? ef : modo === 'cr' ? cr : (tot > 0 ? tot : ef + cr); };
-    var add = function (A, g, o, n, s, m, t) { if (!(m > 0)) return; A.push({ g: g, o: o, n: n || 'Sin nombre', s: s || '', m: m, t: t }); };
+    var add = function (A, g, o, n, s, m, t) { if (!(m > 0)) return; A.push({ g: g, o: o, n: n || 'Sin nombre', s: s || '', m: m, t: t, f: zf }); };
     var cli = ['cliente', 'cat', 'lista'], pro = ['proveedor', 'cat', 'lista'], cat = ['lista', 'cat', 'cliente', 'proveedor'], lis = ['lista', 'cat', 'proveedor', 'cliente'];
     // ---- ENTRADAS ----
     arr(window._sheetVentasRaw).forEach(function (r) {
@@ -46992,6 +47014,7 @@ window.spToggleColumnas = function () {
       try {
         (window._leerMovsAFavor ? window._leerMovsAFavor() : []).forEach(function (m) {
           var d = new Date(m.ts || 0); if (!(d >= ini && d < fin)) return;
+          zf = Number(d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0') + String(d.getSeconds()).padStart(2, '0'));
           var c = arr(typeof clientesDB !== 'undefined' ? clientesDB : []).find(function (x) { return String(x.id) === String(m.id); }) || {};
           add(I, 'AFAVOR', 'NEGOCIO', c.nombre || m.nombre || 'Cliente', 'Dejó a favor · ' + fmtD(d), Number(m.monto) || 0, ['cliente']);
         });
