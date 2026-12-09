@@ -3498,6 +3498,15 @@ GUARDAR PRODUCTO
                         <p id="efTotalFecha" style="font-size:34px;font-weight:900;color:#ffffff;font-family:monospace;line-height:1;margin-bottom:6px;">$0</p>
                         <p id="efTotalFechaDesc" style="font-size:9px;color:var(--acc-300,#6ee7b7);font-weight:700;">Entradas - Salidas por fecha del movimiento</p>
                         </div>
+                        <!-- MONTO INICIAL DE CAJA (opcional) -->
+                        <div id="efInicialBox" style="display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;border:1px dashed var(--acc-400,#34d399);background:rgba(0,0,0,.18);min-width:190px;">
+                            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:9px;font-weight:900;color:var(--acc-400,#34d399);text-transform:uppercase;letter-spacing:.1em;">
+                                <input type="checkbox" id="efInicialUsar" onchange="efGuardarInicial()" style="width:16px;height:16px;accent-color:#10b981;cursor:pointer;">
+                                Sumar monto inicial
+                            </label>
+                            <input type="number" id="efInicialMonto" min="0" placeholder="Monto inicial $" oninput="efGuardarInicial(true)" onchange="efGuardarInicial()" style="background:#042f1e;border:1px solid var(--acc-400,#34d399);color:white;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;width:150px;">
+                            <p id="efInicialNota" style="font-size:9px;color:#94a3b8;font-weight:700;margin:0;">Sin monto inicial</p>
+                        </div>
                     </div>
                     <!-- REGISTRO MANUAL DE EFECTIVO -->
                     <div style="display:flex;flex-direction:column;gap:6px;min-width:200px;">
@@ -16785,6 +16794,29 @@ if (indicator) indicator.classList.remove('hidden');
             return parseFechaNum(v);
         }
         window._efLim = _efLim;
+        // ===== Monto inicial de caja (opcional) para "Efectivo en Caja (Fecha)" =====
+        function _efInicialLeer() {
+            try { const o = JSON.parse(localStorage.getItem('natanael_ef_inicial') || '{}'); return { usar: !!o.usar, monto: Number(o.monto) || 0 }; } catch (e) { return { usar: false, monto: 0 }; }
+        }
+        window._efInicialMonto = function () { const o = _efInicialLeer(); return o.usar ? o.monto : 0; };
+        function _efInicialPintarUI() {
+            const o = _efInicialLeer();
+            const chk = document.getElementById('efInicialUsar'), inp = document.getElementById('efInicialMonto'), nota = document.getElementById('efInicialNota');
+            if (chk && document.activeElement !== chk) chk.checked = o.usar;
+            if (inp && document.activeElement !== inp) inp.value = o.monto ? o.monto : '';
+            if (inp) inp.style.opacity = o.usar ? '1' : '.45';
+            if (nota) nota.textContent = o.usar && o.monto ? 'Se suma $' + Utils.fmt(o.monto) + ' al efectivo en caja' : (o.usar ? 'Cargá el monto inicial' : 'Sin monto inicial');
+        }
+        window.efGuardarInicial = function (soloGuardar) {
+            const chk = document.getElementById('efInicialUsar'), inp = document.getElementById('efInicialMonto');
+            let monto = parseFloat(String(inp ? inp.value : '').replace(',', '.')) || 0;
+            let usar = chk ? chk.checked : false;
+            if (soloGuardar && monto > 0 && chk && !chk.checked) { chk.checked = true; usar = true; }   // al escribir un monto se activa solo
+            try { localStorage.setItem('natanael_ef_inicial', JSON.stringify({ usar: usar, monto: monto })); } catch (e) {}
+            clearTimeout(window._efInicialT);
+            window._efInicialT = setTimeout(() => { try { renderEfectivo(); } catch (e) {} }, soloGuardar ? 500 : 0);
+        };
+        window._efInicialPintarUI = _efInicialPintarUI;
         function efForzarHoy() {
             const hoy = fechaLocalISO();
             const dEl = document.getElementById('efDesde');
@@ -17956,10 +17988,13 @@ if (indicator) indicator.classList.remove('hidden');
                 const elSal = document.getElementById('efTotalSalidas');
                 if (elSal) elSal.textContent = fmt$(totalSalidas);
 
+                const _efIni = (window._efInicialMonto ? window._efInicialMonto() : 0);
+                const netoCaja = neto + _efIni;
+                try { window._efInicialPintarUI && window._efInicialPintarUI(); } catch (e) {}
                 const elFecha = document.getElementById('efTotalFecha');
                 if (elFecha) {
-                    elFecha.textContent = fmt$(neto);
-                    elFecha.style.color = neto >= 0 ? '#ffffff' : '#f87171';
+                    elFecha.textContent = fmt$(netoCaja);
+                    elFecha.style.color = netoCaja >= 0 ? '#ffffff' : '#f87171';
                 }
                 const elFechaBillete = document.getElementById('efFechaBilleteImg');
                 if (elFechaBillete && !elFechaBillete.getAttribute('src')) {
@@ -17972,7 +18007,7 @@ if (indicator) indicator.classList.remove('hidden');
                     elFechaBillete.style.display = 'block';
                 }
                 const elFechaBilleteMonto = document.getElementById('efFechaBilleteMonto');
-                if (elFechaBilleteMonto) elFechaBilleteMonto.textContent = fmt$(neto);
+                if (elFechaBilleteMonto) elFechaBilleteMonto.textContent = fmt$(netoCaja);
                 const elFechaDesc = document.getElementById('efTotalFechaDesc');
                 if (elFechaDesc) elFechaDesc.textContent = neto >= 0
                     ? 'Entradas - Salidas por fecha: superavit'
@@ -17985,7 +18020,7 @@ if (indicator) indicator.classList.remove('hidden');
                     if (!elF) { elF = document.createElement('div'); elF.id = 'efCajaFormula'; elDescF.parentNode.appendChild(elF); }
                     const sg = v => (v < 0 ? '-' : '') + '$' + Utils.fmt(Math.abs(v));
                     elF.style.cssText = 'margin-top:6px;font-size:9px;font-weight:800;color:#94a3b8;line-height:1.5;font-family:monospace;';
-                    elF.innerHTML = 'Negocio <b style="color:#34d399;">' + sg(negTotalGeneral) + '</b> + Personal <b style="color:#fbbf24;">' + sg(persTotalGeneral) + '</b> = <b style="color:#fff;">' + sg(neto) + '</b>'
+                    elF.innerHTML = (_efIni ? 'Inicial <b style="color:#a78bfa;">' + sg(_efIni) + '</b> + ' : '') + 'Negocio <b style="color:#34d399;">' + sg(negTotalGeneral) + '</b> + Personal <b style="color:#fbbf24;">' + sg(persTotalGeneral) + '</b> = <b style="color:#fff;">' + sg(netoCaja) + '</b>'
                         + '<div style="font-family:inherit;font-weight:700;color:#64748b;">Ventas Efectivo va sin las ganancias; estas se cuentan en Personal.</div>';
                 })();
 
@@ -18361,9 +18396,10 @@ if (indicator) indicator.classList.remove('hidden');
                         // Se deja totVentas/totGanancia calculados por si se usan en la tabla de proveedores,
                         // pero no se reasignan negVentasEfectivo / negTotalIngresos / neto.
                         const _elFecha2 = document.getElementById('efTotalFecha');
-                        if (_elFecha2) { _elFecha2.textContent = fmt$(neto); _elFecha2.style.color = neto >= 0 ? '#ffffff' : '#f87171'; }
+                        const _netoC2 = neto + (window._efInicialMonto ? window._efInicialMonto() : 0);
+                        if (_elFecha2) { _elFecha2.textContent = fmt$(_netoC2); _elFecha2.style.color = _netoC2 >= 0 ? '#ffffff' : '#f87171'; }
                         const _elBillete2 = document.getElementById('efFechaBilleteMonto');
-                        if (_elBillete2) _elBillete2.textContent = fmt$(neto);
+                        if (_elBillete2) _elBillete2.textContent = fmt$(_netoC2);
                         const _elDesc2 = document.getElementById('efTotalFechaDesc');
                         if (_elDesc2) _elDesc2.textContent = neto >= 0 ? 'Entradas - Salidas por fecha: superavit' : 'Atencion: deficit por fecha';
 
