@@ -3511,11 +3511,11 @@ GUARDAR PRODUCTO
                     <div class="flex flex-wrap gap-2 items-end">
                         <div class="flex flex-col gap-1">
                             <label style="font-size:9px;font-weight:900;color:var(--acc-400,#34d399);text-transform:uppercase;">Desde</label>
-                            <input type="date" id="efDesde" onchange="renderEfectivo()" style="background:#042f1e;border:1px solid var(--acc-400,#34d399);color:white;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;">
+                            <input type="datetime-local" step="1" id="efDesde" onchange="renderEfectivo()" style="background:#042f1e;border:1px solid var(--acc-400,#34d399);color:white;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;">
                         </div>
                         <div class="flex flex-col gap-1">
                             <label style="font-size:9px;font-weight:900;color:var(--acc-400,#34d399);text-transform:uppercase;">Hasta</label>
-                            <input type="date" id="efHasta" onchange="renderEfectivo()" style="background:#042f1e;border:1px solid var(--acc-400,#34d399);color:white;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;">
+                            <input type="datetime-local" step="1" id="efHasta" onchange="renderEfectivo()" style="background:#042f1e;border:1px solid var(--acc-400,#34d399);color:white;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;">
                         </div>
                         <button onclick="renderEfectivo()" style="background:var(--acc-500,#10b981);color:#000;border:none;border-radius:10px;padding:6px 14px;font-size:10px;font-weight:900;text-transform:uppercase;cursor:pointer;">FILTRAR</button>
                         <button onclick="efForzarHoy();renderEfectivo()" style="background:var(--acc-700,#047857);color:var(--acc-400,#34d399);border:none;border-radius:10px;padding:6px 10px;font-size:10px;font-weight:900;cursor:pointer;">HOY</button>
@@ -16774,19 +16774,30 @@ if (indicator) indicator.classList.remove('hidden');
         //  TAB EFECTIVO
         // →→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→
         // Boton HOY: fuerza ambas fechas al dia de hoy (efSetHoy solo rellena si estan vacias)
+        // Desde/Hasta de Efectivo con fecha, hora, minutos y segundos.
+        // _efLim devuelve el número de fecha del límite: si falta la hora, Desde = 00:00:00 y Hasta = 23:59:59;
+        // si falta solo los segundos, Desde = :00 y Hasta = :59.
+        function _efLim(el, fin) {
+            if (!el || !el.value) return null;
+            let v = String(el.value).trim();
+            if (v.indexOf('T') < 0) v += fin ? 'T23:59:59' : 'T00:00:00';
+            else if (/T\d{2}:\d{2}$/.test(v)) v += fin ? ':59' : ':00';
+            return parseFechaNum(v);
+        }
+        window._efLim = _efLim;
         function efForzarHoy() {
             const hoy = fechaLocalISO();
             const dEl = document.getElementById('efDesde');
             const hEl = document.getElementById('efHasta');
-            if (dEl) dEl.value = hoy;
-            if (hEl) hEl.value = hoy;
+            if (dEl) dEl.value = hoy + 'T00:00:00';
+            if (hEl) hEl.value = hoy + 'T23:59:59';
         }
         function efSetHoy() {
             const hoy = fechaLocalISO();
             const dEl = document.getElementById('efDesde');
             const hEl = document.getElementById('efHasta');
-            if (dEl && !dEl.value) dEl.value = hoy;
-            if (hEl && !hEl.value) hEl.value = hoy;
+            if (dEl && !dEl.value) dEl.value = hoy + 'T00:00:00';
+            if (hEl && !hEl.value) hEl.value = hoy + 'T23:59:59';
         }
 
         function _efEnRango(r_o_str) {
@@ -16798,8 +16809,8 @@ if (indicator) indicator.classList.remove('hidden');
                 : (r_o_str || '');
             var fn = parseFechaNum(fechaStr);
             if (!fn) return false;
-            var fd = parseFechaNum(dEl.value + 'T00:00:00');
-            var fh = parseFechaNum(hEl.value + 'T23:59:59');
+            var fd = _efLim(dEl, false);
+            var fh = _efLim(hEl, true);
             return fn >= fd && fn <= fh;
         }
 
@@ -16831,10 +16842,8 @@ if (indicator) indicator.classList.remove('hidden');
             var fn = parseFechaNum(fechaStr);
             if (!fn) return false;
             // Respetar la hora real del input (datetime-local incluye hora, date usa 00:00:00 / 23:59:59)
-            var dVal = dEl.value.indexOf('T') >= 0 ? dEl.value : dEl.value + 'T00:00:00';
-            var hVal = hEl.value.indexOf('T') >= 0 ? hEl.value : hEl.value + 'T23:59:59';
-            var fd = parseFechaNum(dVal);
-            var fh = parseFechaNum(hVal);
+            var fd = _efLim(dEl, false);
+            var fh = _efLim(hEl, true);
             return fn >= fd && fn <= fh;
         }
 
@@ -17818,9 +17827,7 @@ if (indicator) indicator.classList.remove('hidden');
                         const dEl = document.getElementById('efDesde');
                         const hEl = document.getElementById('efHasta');
                         if (dEl && hEl && dEl.value && hEl.value) {
-                            const dVal = dEl.value.indexOf('T') >= 0 ? dEl.value : dEl.value + 'T00:00:00';
-                            const hVal = hEl.value.indexOf('T') >= 0 ? hEl.value : hEl.value + 'T23:59:59';
-                            const fd = parseFechaNum(dVal), fh = parseFechaNum(hVal);
+                            const fd = _efLim(dEl, false), fh = _efLim(hEl, true);
                             if (fn < fd || fn > fh) return s;
                         }
                         return s + (parseFloat(r.monto || r.MONTO || 0) || 0);
@@ -17852,9 +17859,7 @@ if (indicator) indicator.classList.remove('hidden');
                         const dEl = document.getElementById('efDesde');
                         const hEl = document.getElementById('efHasta');
                         if (dEl && hEl && dEl.value && hEl.value) {
-                            const dVal = dEl.value.indexOf('T') >= 0 ? dEl.value : dEl.value + 'T00:00:00';
-                            const hVal = hEl.value.indexOf('T') >= 0 ? hEl.value : hEl.value + 'T23:59:59';
-                            const fd = parseFechaNum(dVal), fh = parseFechaNum(hVal);
+                            const fd = _efLim(dEl, false), fh = _efLim(hEl, true);
                             if (fn < fd || fn > fh) return s;
                         }
                         return s + (parseFloat(r.monto || r.MONTO || 0) || 0);
@@ -18027,8 +18032,8 @@ if (indicator) indicator.classList.remove('hidden');
                     try {
                     const dEl2 = document.getElementById('efDesde');
                     const hEl2 = document.getElementById('efHasta');
-                    const dNum2 = dEl2?.value ? parseFechaNum(dEl2.value + 'T00:00:00') : null;
-                    const hNum2 = hEl2?.value ? parseFechaNum(hEl2.value + 'T23:59:59') : null;
+                    const dNum2 = _efLim(dEl2, false);
+                    const hNum2 = _efLim(hEl2, true);
                     const enR2 = fn => { if(!fn) return false; if(dNum2&&fn<dNum2) return false; if(hNum2&&fn>hNum2) return false; return true; };
 
                     // ── Normalizar nombre de proveedor ──────────────────────────────
@@ -34575,8 +34580,9 @@ function calcularCajaEsperada() {
                         const raw = localStorage.getItem(key);
                         if (raw) {
                             const d = JSON.parse(raw);
-                            if (d.desde) elD.value = d.desde;
-                            if (d.hasta) elH.value = d.hasta;
+                            const _ajD = (el, v, fin) => (el.type === 'datetime-local' && /^\d{4}-\d{2}-\d{2}$/.test(v)) ? v + (fin ? 'T23:59:59' : 'T00:00:00') : v;
+                            if (d.desde) elD.value = _ajD(elD, d.desde, false);
+                            if (d.hasta) elH.value = _ajD(elH, d.hasta, true);
                         }
                     }
                     const _guardarEsteFiltro = () => {
@@ -43187,7 +43193,7 @@ setTimeout(function() {
         var d = document.getElementById('efDesde'), h = document.getElementById('efHasta');
         if (!d || !h || !d.value || !h.value) return true;
         var fn = parseFechaNum(fo || ''); if (!fn) return false;
-        return fn >= parseFechaNum(d.value + 'T00:00:00') && fn <= parseFechaNum(h.value + 'T23:59:59');
+        return fn >= window._efLim(d, false) && fn <= window._efLim(h, true);
     }
     function imgPorNombre(nombre, tipos) {
         var n = up(nombre); if (!n) return '';
