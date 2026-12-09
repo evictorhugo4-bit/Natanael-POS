@@ -8555,14 +8555,24 @@ _sheetEgresosNegocio.forEach(e => {
         // el pedido incremental solo trae filas NUEVAS, así que una fila editada no volvía a bajar
         // (el aviso onEdit del script no corre si el script no está pegado dentro del Sheet).
         // Por eso cada tanto se pide la hoja COMPLETA: PRODUCTOS cada 60 s, el resto cada 5 min. ↗↗
-        const _SYNC_COMPLETO_CADA = { inventario: 60000 };
+        // ⚡ Rendimiento: bajar hojas enteras es lo más pesado de la sincronización (Ventas tiene miles de filas).
+        // Antes se bajaban TODAS completas cada 5 min y TODAS juntas al abrir la app → lentitud.
+        // Ahora: PRODUCTOS cada 2 min; Ventas/Compras/Pago Ventas cada 30 min; el resto cada 15 min;
+        // y al abrir la app se reparten en el tiempo (no todas en el mismo pedido).
+        const _SYNC_COMPLETO_CADA = { inventario: 120000, ventas: 1800000, compras: 1800000, pagoVentas: 1800000 };
+        const _SYNC_COMPLETO_DEFECTO = 900000;
         window._syncUltimoCompleto = window._syncUltimoCompleto || {};
         window.forzarHojaCompleta = function(clave) { window._syncUltimoCompleto[clave] = 0; };
         function _paramsSyncIncremental(claves) {
             let qs = '';
             const ahora = Date.now();
             claves.forEach(function(c) {
-                const cada = _SYNC_COMPLETO_CADA[c] || 300000;
+                const cada = _SYNC_COMPLETO_CADA[c] || _SYNC_COMPLETO_DEFECTO;
+                if (window._syncUltimoCompleto[c] === undefined && c !== 'inventario') {
+                    // primer pedido de esta sesión: si ya hay datos guardados, seguir incremental y
+                    // programar la hoja completa en un momento al azar (escalonado)
+                    window._syncUltimoCompleto[c] = ahora - Math.random() * cada * 0.6;
+                }
                 if (ahora - (window._syncUltimoCompleto[c] || 0) > cada) {
                     window._syncUltimoCompleto[c] = ahora;   // sin parámetros → el script manda la hoja entera
                     return;
