@@ -4379,8 +4379,9 @@ GUARDAR PRODUCTO
                         oninput="filtrarProveedoresIngEgr(this.value)"
                         onfocus="filtrarProveedoresIngEgr(this.value)"
                         onblur="setTimeout(()=>document.getElementById('ddProveedoresIngEgr').classList.add('hidden'),150)"
+                        onchange="window._provTarjetaRecordar && _provTarjetaRecordar(this.value)"
                         class="w-full bg-slate-900 border-2 border-blue-500/50 p-3 rounded-xl text-white font-bold focus:border-blue-400 outline-none uppercase text-xs">
-                    <div id="ddProveedoresIngEgr" class="hidden absolute z-50 w-full bg-slate-800 border border-slate-600 rounded-xl mt-1 max-h-40 overflow-y-auto custom-scrollbar shadow-xl"></div>
+                    <div id="ddProveedoresIngEgr" class="hidden absolute z-50 w-full bg-slate-800 border border-slate-600 rounded-xl mt-1 overflow-y-auto custom-scrollbar shadow-xl" style="max-height:260px;"></div>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-700">
@@ -30820,25 +30821,49 @@ function filtrarGeneroEgr(query) {
             }
         }
 
+        // Lista de proveedores para "Proveedor (Tarjeta)" en Nuevo Ingreso/Egreso.
+        // (antes fallaba: usaba una variable 'fromCompras' que no existía, y la lista nunca aparecía)
+        const _KEY_PROV_TARJ = 'natanael_prov_tarjeta_usados';
+        function _provTarjetaUsados() { try { const a = JSON.parse(localStorage.getItem(_KEY_PROV_TARJ) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+        function _provTarjetaRecordar(nombre) {
+            const n = String(nombre || '').trim().toUpperCase(); if (!n) return;
+            const a = _provTarjetaUsados().filter(x => x !== n); a.unshift(n);
+            try { localStorage.setItem(_KEY_PROV_TARJ, JSON.stringify(a.slice(0, 80))); } catch (e) {}
+        }
+        window._provTarjetaRecordar = _provTarjetaRecordar;
         function filtrarProveedoresIngEgr(query) {
             const dd = document.getElementById('ddProveedoresIngEgr');
             if (!dd) return;
-            
-            const fromProd    = [...new Set(_sheetProductos.map(p => p.proveedor).filter(Boolean))];
-            const todos = [...new Set([..._proveedoresSheet, ...fromCompras, ...fromProd])].sort();
-            const q = (query || '').toUpperCase().trim();
-            const filtrados = q ? todos.filter(p => p.toUpperCase().includes(q)) : todos;
+            const up = s => String(s || '').trim().toUpperCase();
+            const fotos = {};
+            const objs = [...(window._sheetProveedoresGastos || []), ...(window._sheetProveedoresNegocio || [])];
+            objs.forEach(p => { const n = up(p.nombre); if (n && !fotos[n]) fotos[n] = p.imagen || p.foto || ''; });
+            const usados    = _provTarjetaUsados();
+            const fromObjs  = objs.map(p => up(p.nombre));
+            const fromSheet = (typeof _proveedoresSheet !== 'undefined' ? _proveedoresSheet : []).map(up);
+            const fromCompras = (typeof _sheetCompras !== 'undefined' ? _sheetCompras : []).map(c => up(c.proveedor));
+            const fromProd  = (typeof _sheetProductos !== 'undefined' ? _sheetProductos : []).map(p => up(p.proveedor));
+            const resto = [...new Set([...fromObjs, ...fromSheet, ...fromCompras, ...fromProd])].filter(Boolean).filter(n => !usados.includes(n)).sort();
+            const todos = [...usados, ...resto];          // primero los que ya usaste con tarjeta
+            const q = up(query);
+            const filtrados = (q ? todos.filter(p => p.includes(q)) : todos).slice(0, 60);
             if (!filtrados.length) { dd.classList.add('hidden'); return; }
-            dd.innerHTML = filtrados.map(p =>
-                `<div class="px-3 py-2 text-xs font-bold text-white hover:bg-blue-500/20 cursor-pointer uppercase"
-                      onmousedown="seleccionarProveedorIngEgr('${p.replace(/'/g, "\'")}')">${p}</div>`
-            ).join('');
+            const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+            dd.innerHTML = filtrados.map(p => {
+                const f = fotos[p];
+                const av = f ? `<img src="${esc(f)}" style="width:26px;height:26px;border-radius:50%;object-fit:cover;flex-shrink:0;" onerror="this.style.display='none'">`
+                             : `<span style="width:26px;height:26px;border-radius:50%;background:#1e3a8a;color:#bfdbfe;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;flex-shrink:0;">${esc(p.charAt(0))}</span>`;
+                const reciente = usados.includes(p) ? '<span style="margin-left:auto;font-size:8px;color:#60a5fa;font-weight:900;">USADO</span>' : '';
+                return `<div class="px-3 py-2 text-xs font-bold text-white hover:bg-blue-500/20 cursor-pointer uppercase" style="display:flex;align-items:center;gap:8px;"
+                      onmousedown="seleccionarProveedorIngEgr(this.dataset.n)" data-n="${esc(p)}">${av}<span>${esc(p)}</span>${reciente}</div>`;
+            }).join('');
             dd.classList.remove('hidden');
         }
 
         function seleccionarProveedorIngEgr(nombre) {
             const inp = document.getElementById('inputIngEgrProveedorTarjeta');
             if (inp) inp.value = nombre;
+            _provTarjetaRecordar(nombre);
             const dd = document.getElementById('ddProveedoresIngEgr');
             if (dd) dd.classList.add('hidden');
         }
