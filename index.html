@@ -3761,6 +3761,10 @@ GUARDAR PRODUCTO
                             style="width:100%;box-sizing:border-box;background:var(--s-900,#0f172a);border:2px solid var(--s-700,#334155);border-radius:10px;color:#fff;font-size:12px;font-weight:900;padding:8px 10px;outline:none;appearance:none;-webkit-appearance:none;">
                             <option value="">- Todos los departamentos -</option>
                         </select>
+                        <select id="filtroEstanteStock" onchange="renderStockProveedor()"
+                            style="width:100%;box-sizing:border-box;background:var(--s-900,#0f172a);border:2px solid #0e7490;border-radius:10px;color:#fff;font-size:12px;font-weight:900;padding:8px 10px;outline:none;appearance:none;-webkit-appearance:none;">
+                            <option value="">- Todos los estantes -</option>
+                        </select>
                     </div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:flex-end;">
                         <div style="flex:1 1 170px;display:flex;flex-direction:column;gap:2px;">
@@ -3777,7 +3781,7 @@ GUARDAR PRODUCTO
                             <button onclick="setRangoProductosRapido('stock','hoy')" style="background:#7c1d4e;color:#fff;border:none;border-radius:9px;padding:9px 12px;font-size:11px;font-weight:900;cursor:pointer;">HOY</button>
                             <button onclick="setRangoProductosRapido('stock','7d')" style="background:var(--s-800,#1e293b);color:#e2e8f0;border:2px solid var(--s-700,#334155);border-radius:9px;padding:7px 11px;font-size:11px;font-weight:900;cursor:pointer;">7D</button>
                             <button onclick="setRangoProductosRapido('stock','30d')" style="background:var(--s-800,#1e293b);color:#e2e8f0;border:2px solid var(--s-700,#334155);border-radius:9px;padding:7px 11px;font-size:11px;font-weight:900;cursor:pointer;">30D</button>
-                            <button onclick="document.getElementById('provStatDesde').value='';document.getElementById('provStatHasta').value='';document.getElementById('filtroDepartamentoStock').value='';var _stv=document.getElementById('stockProvTipoVenta');if(_stv)_stv.value='';renderStockProveedor();" title="Limpiar filtros" style="background:var(--s-800,#1e293b);color:#94a3b8;border:2px solid var(--s-700,#334155);border-radius:9px;padding:7px 11px;font-size:11px;font-weight:900;cursor:pointer;">↺</button>
+                            <button onclick="document.getElementById('provStatDesde').value='';document.getElementById('provStatHasta').value='';document.getElementById('filtroDepartamentoStock').value='';var _fes=document.getElementById('filtroEstanteStock');if(_fes)_fes.value='';var _stv=document.getElementById('stockProvTipoVenta');if(_stv)_stv.value='';renderStockProveedor();" title="Limpiar filtros" style="background:var(--s-800,#1e293b);color:#94a3b8;border:2px solid var(--s-700,#334155);border-radius:9px;padding:7px 11px;font-size:11px;font-weight:900;cursor:pointer;">↺</button>
                         </div>
                     </div>
                 </div>
@@ -9604,6 +9608,8 @@ if (Array.isArray(data.inventario) && data.inventario.length > 0) {
             categoria:        String(row['CATEGORIA'] || '').trim(),
             tipoVenta:        String(row['FORMA DE VENTA'] || row['TIPO DE VENTA'] || 'Unidad').trim(),
             depto:            String(row['DEPARTAMENTO'] || '').trim(),
+            estante:          (function(){ if (row['ESTANTE'] != null && String(row['ESTANTE']).trim() !== '') return String(row['ESTANTE']).trim();
+                                  for (const k in row) { if (String(k).trim().toUpperCase() === 'ESTANTE') return String(row[k] == null ? '' : row[k]).trim(); } return ''; })(),
             proveedor:        String(row['PROVEEDOR'] || '').trim(),
             imagen:           String(row['IMAGEN'] || '').trim(),
             foto:             String(row['IMAGEN'] || '').trim(),
@@ -11836,7 +11842,7 @@ if (indicator) indicator.classList.remove('hidden');
             const proveedorSel = (_selProv && _selProv.selectedIndex > 0 ? _selProv.options[_selProv.selectedIndex].text : '').trim();
             const _selDepto = document.getElementById('filtroDepartamentoStock');
             const deptoSel = (_selDepto && _selDepto.selectedIndex > 0 ? _selDepto.options[_selDepto.selectedIndex].text : '').trim();
-            const tituloModal = proveedorSel || deptoSel || 'Lista de compras';
+            const tituloModal = proveedorSel || deptoSel || ((document.getElementById('filtroEstanteStock')||{}).value ? 'Estante ' + document.getElementById('filtroEstanteStock').options[document.getElementById('filtroEstanteStock').selectedIndex].text.replace('🗄️ ','') : '') || 'Lista de compras';
 
             const items = [];
             tbody.querySelectorAll('tr[data-cat]').forEach(tr => {
@@ -11964,7 +11970,7 @@ if (indicator) indicator.classList.remove('hidden');
             const proveedorSel = (_selProv && _selProv.selectedIndex > 0 ? _selProv.options[_selProv.selectedIndex].text : '').trim();
             const _selDepto = document.getElementById('filtroDepartamentoStock');
             const deptoSel = (_selDepto && _selDepto.selectedIndex > 0 ? _selDepto.options[_selDepto.selectedIndex].text : '').trim();
-            const titulo = proveedorSel || deptoSel || 'Stock';
+            const titulo = proveedorSel || deptoSel || ((document.getElementById('filtroEstanteStock')||{}).value ? 'Estante ' + document.getElementById('filtroEstanteStock').options[document.getElementById('filtroEstanteStock').selectedIndex].text.replace('🗄️ ','') : '') || 'Stock';
 
             const filas = [];
             tbody.querySelectorAll('tr[data-cat]').forEach(tr => {
@@ -12032,6 +12038,7 @@ if (indicator) indicator.classList.remove('hidden');
             };
 
             const deptoFiltroStock = (document.getElementById('filtroDepartamentoStock')?.value || '').trim().toUpperCase();
+            const estanteFiltroStock = (document.getElementById('filtroEstanteStock')?.value || '').trim().toUpperCase();
 
             // value="" = Todos los proveedores: mostrar todo
             // Sin ninguna selección (select no existe aún): mostrar placeholder
@@ -12066,6 +12073,10 @@ if (indicator) indicator.classList.remove('hidden');
             const productos = _sheetProductos.filter(p => {
                 if (proveedor && String(p.proveedor||'').trim().toUpperCase() !== proveedor.toUpperCase()) return false;
                 if (deptoFiltroStock && String(p.depto||'').trim().toUpperCase() !== deptoFiltroStock) return false;
+                if (estanteFiltroStock) {
+                    const _est = String(p.estante||'').trim().toUpperCase();
+                    if (estanteFiltroStock === '__SIN__' ? _est !== '' : _est !== estanteFiltroStock) return false;
+                }
                 if (_tipoVentaFiltro === 'gramos') {
                     if (!esTipoVenta(p.tipoVenta)) return false;
                 } else if (_tipoVentaFiltro === 'unidad') {
@@ -33654,6 +33665,7 @@ function calcularCajaEsperada() {
                 categoria: p.categoria || '',
                 tipoVenta: p.tipoVenta || '',
                 depto: p.depto || p.departamento || '',
+                estante: p.estante || '',
                 proveedor: p.proveedor || '',
                 imagen: p.imagen || p.foto || '',
                 foto: p.foto || p.imagen || '',
@@ -33864,6 +33876,7 @@ function calcularCajaEsperada() {
                 categoria: p.categoria || '',
                 proveedor: p.proveedor || '',
                 depto: p.depto || '',
+                estante: p.estante || '',
                 codigos: p.codigos || '',
                 minimo: p.minimo || 0,
                 imagen: foto,
@@ -37115,6 +37128,16 @@ function verDetalleProveedor(tipo, id){
                 const prevDepStock = selDepStock.value;
                 selDepStock.innerHTML = '<option value="">- Todos los departamentos -</option>' +
                     departamentos.map(dep => `<option value="${Utils.escHtml(dep)}" ${dep===prevDepStock?'selected':''}>${Utils.escHtml(dep)}</option>`).join('');
+            }
+            const selEstStock = document.getElementById('filtroEstanteStock');
+            if (selEstStock) {
+                const _estUp = [...new Set(_sheetProductos.map(p => String(p.estante||'').trim().toUpperCase()).filter(Boolean))]
+                    .sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+                const _haySin = _sheetProductos.some(p => !String(p.estante||'').trim());
+                const prevEst = selEstStock.value;
+                selEstStock.innerHTML = '<option value="">- Todos los estantes -</option>' +
+                    _estUp.map(e => `<option value="${Utils.escHtml(e)}" ${e===prevEst?'selected':''}>🗄️ ${Utils.escHtml(e)}</option>`).join('') +
+                    (_haySin && _estUp.length ? `<option value="__SIN__" ${prevEst==='__SIN__'?'selected':''}>— Sin estante —</option>` : '');
             }
 
             // Poblar select proveedor (ventas por producto)
