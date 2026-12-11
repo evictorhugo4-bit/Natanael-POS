@@ -162,16 +162,23 @@ window.NDB = (function () {
     }
     return snapshot;
   }
+  // ⚡ Se agrupan los guardados: espera 4 s sin cambios (o como mucho 20 s) antes de escribir el archivo.
+  // Al cerrar la app se guarda igual al instante (_flushArchivoInmediato).
+  var _guardarPrimerPedido = 0;
   function guardarEnArchivo() {
     if (_guardarTimer) clearTimeout(_guardarTimer);
+    var _ahoraG = Date.now();
+    if (!_guardarPrimerPedido) _guardarPrimerPedido = _ahoraG;
+    var _esperaG = Math.max(0, Math.min(4000, 20000 - (_ahoraG - _guardarPrimerPedido)));
     _guardarTimer = setTimeout(function () {
+      _guardarPrimerPedido = 0;
       try {
         var xhr2 = new XMLHttpRequest();
         xhr2.open('POST', '/api/storage', true);
         xhr2.setRequestHeader('Content-Type', 'application/json');
         xhr2.send(JSON.stringify(_snapshotNDB()));
       } catch (e) {}
-    }, 800);
+    }, _esperaG);
   }
   // Guardado INMEDIATO y SINCRÓNICO, sin debounce: se usa al cerrar la app
   // (pagehide/beforeunload) porque el proceso puede terminar antes de que
@@ -199,7 +206,12 @@ window.NDB = (function () {
 
   // Cada setItem/removeItem/clear de NDB también dispara el guardado al archivo.
   var _ndbSetItem = NDB.setItem, _ndbRemoveItem = NDB.removeItem, _ndbClear = NDB.clear;
-  NDB.setItem = function () { _ndbSetItem.apply(NDB, arguments); guardarEnArchivo(); };
+  // ⚡ Si el valor no cambió, no se guarda nada (ni en la base ni en el archivo):
+  // cada guardado del archivo arma un JSON con TODOS los datos y traba la pantalla.
+  NDB.setItem = function (k, v) {
+    try { if (NDB.getItem(k) === String(v)) return; } catch (e) {}
+    _ndbSetItem.apply(NDB, arguments); guardarEnArchivo();
+  };
   NDB.removeItem = function () { _ndbRemoveItem.apply(NDB, arguments); guardarEnArchivo(); };
   NDB.clear = function () { _ndbClear.apply(NDB, arguments); guardarEnArchivo(); };
 
@@ -23691,7 +23703,7 @@ _normalizarPagoVentas();
                     else { delete bajas[id]; cambio = true; }
                 } else if (bajas[id]) { delete bajas[id]; }
             });
-            try { NDB.setItem('natanael_afavor_bajas', JSON.stringify(bajas)); } catch(e) {}
+            try { const _bj = JSON.stringify(bajas); if (NDB.getItem('natanael_afavor_bajas') !== _bj) NDB.setItem('natanael_afavor_bajas', _bj); } catch(e) {}
             if (!cambio) return;
             const limite = Date.now() - 45 * 86400000;   // se guardan 45 días
             try { NDB.setItem('natanael_afavor_movs', JSON.stringify(movs.filter(m => (m.ts || 0) > limite))); NDB.setItem('natanael_afavor_foto', JSON.stringify(nueva)); } catch(e) {}
@@ -33199,14 +33211,17 @@ function obtenerDetalleCaja() {
             monto
         });
     });
+    // ⚡ índice de ventas por ID (antes se recorrían todas las ventas por cada pago)
+    const _ventasPorId = new Map();
+    if (pagoVentasEfArr.length) (_sheetVentas || []).forEach(function(v) {
+        const idVenta = String(v.idSheet || v.id || '').trim();
+        if (idVenta && !_ventasPorId.has(idVenta)) _ventasPorId.set(idVenta, v);
+    });
     pagoVentasEfArr.forEach(p => {
         const monto = Number(p.monto) || Number(p.MONTO) || 0;
         if (!monto) return;
-        const ventaRef = (_sheetVentas || []).find(function(v) {
-            const idVenta = String(v.idSheet || v.id || '').trim();
-            const idPago = String(p.idVenta || p.IDVENTAS || '').trim();
-            return idVenta && idPago && idVenta === idPago;
-        }) || {};
+        const idPago = String(p.idVenta || p.IDVENTAS || '').trim();
+        const ventaRef = (idPago && _ventasPorId.get(idPago)) || {};
         const itemPagoVenta = (ventaRef.items || []).find(function(it) {
             return String(it.nombre || '').trim().toUpperCase() === String(p.producto || p.PRODUCTO || '').trim().toUpperCase();
         }) || (ventaRef.items || [])[0] || { nombre: p.producto || p.PRODUCTO || '', id: p.idProducto || p.IDPRODUCTO || '', foto: p.fotoProducto || p.imagen || '', imagen: p.imagen || p.fotoProducto || '' };
@@ -45214,11 +45229,28 @@ window.spToggleColumnas = function () {
   function fD(d){ return d ? String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear() : '—'; }
 
   // ---------- nombres conocidos ----------
-  var _nombres = null, _firma = '';
+  // ⚡ Rendimiento: antes, CADA vez que cambiaba algo en pantalla se recorrían todas las ventas
+  // (todasLasVentas) solo para saber si había nombres nuevos → trabas cada pocos segundos.
+  // Ahora se revisa con una firma barata (cantidades) y como mucho cada 15 s.
+  var _nombres = null, _firma = '', _nT = 0;
+  function _len(x){ try { return Array.isArray(x) ? x.length : 0; } catch(e){ return 0; } }
+  function _firmaBarata(){
+    var f = [];
+    try { f.push(_len(clientesDB)); } catch(e){ f.push(0); }
+    try { f.push(_len(_sheetVentas)); } catch(e){ f.push(0); }
+    try { f.push(_len(historial)); } catch(e){ f.push(0); }
+    try { f.push(_len(_sheetCompras)); } catch(e){ f.push(0); }
+    try { f.push(_len(_sheetEgresosNegocio)); } catch(e){ f.push(0); }
+    f.push(_len(window._sheetProveedoresNegocio), _len(window._sheetProveedoresGastos));
+    return f.join('|');
+  }
   function nombres(){
-    var cl = clientes(), vs = ventas(), pv = provNombres();
-    var firma = cl.length + '|' + vs.length + '|' + pv.length;
+    var ahora = Date.now();
+    if (_nombres && ahora - _nT < 15000) return _nombres;
+    _nT = ahora;
+    var firma = _firmaBarata();
     if (_nombres && firma === _firma) return _nombres;
+    var cl = clientes(), vs = ventas(), pv = provNombres();
     var set = Object.create(null);
     var add = function(nom, t){ var n = up(nom); if (n.length < 3) return; var o = set[n] || (set[n] = { n: String(nom).trim(), cli: false, prov: false }); o[t] = true; };
     cl.forEach(function(c){ add(c.nombre, 'cli'); });
@@ -45267,8 +45299,16 @@ window.spToggleColumnas = function () {
   var EXCLUIR = 'script,style,textarea,select,option,input,button,[contenteditable],[data-ficha-ent],[data-ficha],#modalFichaCli,#modalFichaProv,#modalFicha30,.no-ficha-cli,title,svg';
   function escanear(raiz){
     var set = nombres(); if (!set) return;
-    var w = document.createTreeWalker(raiz || document.body, NodeFilter.SHOW_TEXT, {
+    // ⚡ se recorren elementos y textos, salteando de una las partes ocultas (pantallas que no se ven)
+    var w = document.createTreeWalker(raiz || document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
       acceptNode: function(n){
+        if (n.nodeType === 1) {
+          var tg = n.tagName;
+          if (tg === 'SCRIPT' || tg === 'STYLE' || tg === 'SVG' || tg === 'svg' || tg === 'SELECT' || tg === 'TEXTAREA') return NodeFilter.FILTER_REJECT;
+          if (n !== raiz && n.classList && n.classList.contains('hidden')) return NodeFilter.FILTER_REJECT;
+          if (n !== raiz && n.style && n.style.display === 'none') return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_SKIP;
+        }
         var t = n.nodeValue; if (!t || t.length > 60) return NodeFilter.FILTER_REJECT;
         var k = up(t); if (k.length < 3 || !set[k]) return NodeFilter.FILTER_REJECT;
         var p = n.parentElement; if (!p || p.closest(EXCLUIR)) return NodeFilter.FILTER_REJECT;
@@ -45325,7 +45365,10 @@ window.spToggleColumnas = function () {
     }).observe(document.body, { childList: true, subtree: true, characterData: true }); } catch(e) {}
     programar();
     // por si llegan clientes nuevos con la sincronización: repaso completo solo si cambió la lista
-    setInterval(function(){ var f = ''; try { f = clientes().length + '|' + ventas().length + '|' + provNombres().length; } catch(e) {} if (f !== _firma) programar(); }, 5000);
+    setInterval(function(){ var f = ''; try { f = _firmaBarata(); } catch(e) {} if (f !== _firma) { _nT = 0; programar(); } }, 5000);
+    // al cambiar de pantalla, repasar la que se muestra (las ocultas no se recorren)
+    try { var _cv = window.cambiarVista; if (typeof _cv === 'function' && !_cv._ficha) { window.cambiarVista = function(){ var r = _cv.apply(this, arguments); try { programar(); } catch(e) {} return r; }; window.cambiarVista._ficha = 1; } } catch(e) {}
+    try { var _sst = window.switchStatsTab; if (typeof _sst === 'function' && !_sst._ficha) { window.switchStatsTab = function(){ var r = _sst.apply(this, arguments); try { programar(); } catch(e) {} return r; }; window.switchStatsTab._ficha = 1; } } catch(e) {}
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 
