@@ -47743,6 +47743,21 @@ window.spToggleColumnas = function () {
     var selProv = '<select data-prov-sel="1" title="Filtrar por proveedor" style="margin-left:auto;flex:1 1 auto;min-width:60px;max-width:160px;background:#0f172a;border:1px solid ' + (st.compProv ? '#f87171' : '#334155') + ';border-radius:999px;color:' + (st.compProv ? '#fecaca' : '#94a3b8') + ';font-size:9.5px;font-weight:900;padding:4px 8px;text-transform:uppercase;outline:none;cursor:pointer">' +
       '<option value="">🚚 Todos los proveedores</option>' + provs.map(function(pv){ return '<option value="' + esc(pv) + '"' + (pv === st.compProv ? ' selected' : '') + '>' + esc(pv) + ' (' + cuentaProv[pv] + ')</option>'; }).join('') + '</select>';
     var nG = todas.filter(function(a){ return a.tipoGrupo === 'gramos'; }).length, nU = todas.length - nG;
+    var crit = window._stockCriticos || [];
+    if (st.compTab === 'prod') {
+      var filasP = crit.map(function(x){
+        var suf = x.peso ? ' g' : '';
+        var col = x.stock <= 0 ? '#7f1d1d;color:#fecaca' : '#78350f;color:#fde68a';
+        return '<div class="pcrow" data-cat="' + esc(x.p.categoria || x.nombre) + '">' + av(x.p.foto || x.p.imagen, x.nombre) +
+          '<div class="pcm"><div class="pcnm">' + (window._fichaBtn ? window._fichaBtn(x.nombre) + ' ' : '') + esc(x.nombre) + '</div><div class="pcs">hoy vendió ' + fm(x.hoy) + suf + ' · 7 días ' + fm(x.v7) + suf + (x.stock > 0 && x.dias != null ? ' · alcanza ~' + (x.dias < 1 ? '<1' : Math.round(x.dias * 10) / 10) + ' d' : '') + (x.silenciado ? ' · 🔕' : '') + '</div></div>' +
+          '<span class="pcchip" style="background:' + col + '">' + (x.stock <= 0 ? 'SIN' : 'quedan ' + fm(x.stock) + suf) + '</span></div>';
+      }).join('');
+      return head('⚠️', 'Comprar', '#f87171', '<span class="pcn" style="background:#7f1d1d;color:#fecaca">' + todasSinFiltro.length + '</span>', '<span style="font-size:9.5px;color:#fbbf24">⚡ ' + crit.length + ' se acaban</span>') +
+        '<div class="pcstrip">' + crit.slice(0, 4).map(function(x){ return '<span class="pcmini">' + av(x.p.foto || x.p.imagen, x.nombre) + esc(String(x.nombre).slice(0, 14)) + ' ' + (x.stock <= 0 ? 'SIN' : fm(x.stock)) + '</span>'; }).join('') + '</div>' +
+        tabs('comp', [['todos', 'Todos ' + todas.length], ['unidad', 'Unidad ' + nU], ['gramos', 'Gramos ' + nG], ['prod', '⚡ ' + crit.length, 'border-color:#f59e0b;color:#fbbf24']], st.compTab).replace('<div class="pctabs">', '<div class="pctabs" style="flex-wrap:nowrap">') +
+        '<div class="pcl">' + (filasP || '<div class="pcvacio">Ningún producto se está acabando 👌</div>') + '</div>' +
+        '<div class="pcft"><span>Productos que alcanzan para menos de 2 días de venta</span></div>';
+    }
     var lista = st.compTab === 'gramos' ? todas.filter(function(a){ return a.tipoGrupo === 'gramos'; })
               : st.compTab === 'unidad' ? todas.filter(function(a){ return a.tipoGrupo !== 'gramos'; }) : todas;
     var vend = d.conFecha ? 'vendió' : 'vendió 7d';
@@ -47758,7 +47773,7 @@ window.spToggleColumnas = function () {
     var strip = todas.slice(0, 4).map(function(a){ return '<span class="pcmini">' + av(a.foto, a.categoria) + esc(String(a.categoria).slice(0, 14)) + ' +' + fm(a.faltante) + '</span>'; }).join('');
     return head('⚠️', 'Comprar', '#f87171', '<span class="pcn" style="background:#7f1d1d;color:#fecaca">' + todas.length + '</span>', '<span style="font-size:9.5px;color:#94a3b8">' + (sinSt ? sinSt + ' sin stock' : '') + '</span>') +
       '<div class="pcstrip">' + (strip || '<span class="pcs">Nada para comprar 👌</span>') + '</div>' +
-      tabs('comp', [['todos', 'Todos ' + todas.length], ['unidad', 'Unidad ' + nU], ['gramos', 'Gramos ' + nG]], st.compTab).replace('<div class="pctabs">', '<div class="pctabs" style="flex-wrap:nowrap">').replace(/<\/div>$/, selProv + '</div>') +
+      tabs('comp', [['todos', 'Todos ' + todas.length], ['unidad', 'Unidad ' + nU], ['gramos', 'Gramos ' + nG], ['prod', '⚡ ' + crit.length, (crit.length ? 'border-color:#f59e0b;color:#fbbf24' : '')]], st.compTab).replace('<div class="pctabs">', '<div class="pctabs" style="flex-wrap:nowrap">').replace(/<\/div>$/, selProv + '</div>') +
       '<div class="pcl">' + (filas || '<div class="pcvacio">Nada para comprar 👌</div>') + '</div>' +
       '<div class="pcft"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(d.texto || '') + '</span><a data-act="fechaComprar">📅 Fecha</a></div>';
   }
@@ -47861,6 +47876,7 @@ window.spToggleColumnas = function () {
   }
   var _t = null;
   window._pcProgramar = function(inmediato){ clearTimeout(_t); _t = setTimeout(pintar, inmediato ? 0 : 1200); };
+  window._pcSetTab = function(g, v){ if (g === 'comp') st.compTab = v; guardar(); var b = document.getElementById('panelCompacto'); if (b) b.querySelectorAll('.pcc').forEach(function(c){ c._html = ''; }); pintar(); };
 
   // ---------- clics ----------
   function clic(e){
@@ -47923,6 +47939,293 @@ window.spToggleColumnas = function () {
     setInterval(function(){ var v = document.getElementById('vistaVentas'); if (v && !v.classList.contains('hidden')) pintar(); }, 15000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else setTimeout(iniciar, 0);
+})();
+</script>
+
+<script id="avisoStockScript">
+/* ============================================================
+   AVISO DE STOCK QUE SE ACABA (por producto)
+   Si un producto que se vende se está quedando sin stock, la app avisa:
+   cartel con foto + sonido (+ notificación del sistema si está permitida).
+   Regla: se vendió en los últimos 7 días y el stock que queda alcanza para
+   menos de 2 días de venta, o es menos de la mitad de lo vendido HOY.
+   Aparece en cartel solo si HOY se vendió (para no llenar de avisos viejos);
+   todos se ven en el Panel → Comprar → pestaña ⚡.
+   También avisa VENCIMIENTOS (vencidos o que vencen en 15 días, con stock).
+   Los carteles quedan hasta que los cerrás, aunque reinicies la app.
+   ============================================================ */
+(function(){
+  'use strict';
+  var DIAS_MARGEN = 2;
+  var K_AVISADOS = 'natanael_stock_avisados', K_SILENCIO = 'natanael_stock_silencio';
+  function up(s){ return String(s == null ? '' : s).trim().toUpperCase(); }
+  function esc(s){ return (window.Utils && Utils.escHtml) ? Utils.escHtml(String(s == null ? '' : s)) : String(s == null ? '' : s); }
+  function fm(n){ n = Number(n) || 0; return (window.Utils && Utils.fmt) ? Utils.fmt(Math.round(n * 100) / 100) : String(Math.round(n)); }
+  function p2(n){ return String(n).padStart(2, '0'); }
+  function hoyStr(){ var d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
+  function lsGet(k, def){ try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? def : v; } catch(e) { return def; } }
+  function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} }
+
+  // ---- ventas por producto (últimos 7 días y hoy), recalculado solo si cambian las ventas ----
+  var cache = { key: '', m: {} };
+  function ventasPorProducto(){
+    var len = 0;
+    try { len = (_sheetVentas ? _sheetVentas.length : 0) + (historial ? historial.length : 0); } catch(e) {}
+    var lastLocal = ''; try { var hh = historial || []; if (hh.length) lastLocal = String(hh[0].id || '') + String(hh[hh.length - 1].id || ''); } catch(e) {}
+    var key = len + '|' + lastLocal + '|' + hoyStr();
+    if (cache.key === key) return cache.m;
+    var m = {};
+    var d = new Date(); d.setHours(0, 0, 0, 0);
+    var hoyN = parseFechaNum(hoyStr() + 'T00:00:00');
+    var d7 = new Date(d.getTime() - 6 * 86400000);
+    var n7 = parseFechaNum(d7.getFullYear() + '-' + p2(d7.getMonth() + 1) + '-' + p2(d7.getDate()) + 'T00:00:00');
+    var vs = []; try { vs = todasLasVentas(); } catch(e) {}
+    vs.forEach(function(v){
+      var f = 0; try { f = parseFechaNum(v.fechaISO || v.fecha || ''); } catch(e) {}
+      if (!f || f < n7) return;
+      (v.items || []).forEach(function(it){
+        var n = up(it.nombre); if (!n) return;
+        var q = Math.abs(parseFloat(it.cantidad) || 0); if (!q) return;
+        var o = m[n] || (m[n] = { v7: 0, hoy: 0 });
+        o.v7 += q; if (f >= hoyN) o.hoy += q;
+      });
+    });
+    cache = { key: key, m: m };
+    return m;
+  }
+
+  // ---- productos que se están acabando ----
+  function criticos(){
+    var vm = ventasPorProducto(), out = [], vistos = {};
+    var sil = lsGet(K_SILENCIO, {}), ahora = Date.now();
+    ((typeof _sheetProductos !== "undefined" && _sheetProductos) || window._sheetProductos || []).forEach(function(p){
+      var n = up(p.nombre); if (!n || vistos[n]) return;
+      var v = vm[n]; if (!v || !(v.v7 > 0)) return;
+      vistos[n] = 1;
+      var stock = 0; try { stock = _stockVisibleProducto(p); } catch(e) { stock = Number(p.stock) || 0; }
+      var prom = Math.max(v.v7 / 7, v.hoy);   // ritmo de venta por día (si hoy se vendió más que el promedio, manda hoy)
+      var umbral = Math.max(Math.ceil((v.v7 / 7) * DIAS_MARGEN), Math.ceil(v.hoy * 0.5));
+      if (stock > umbral) return;
+      out.push({
+        p: p, nombre: p.nombre, stock: stock, v7: v.v7, hoy: v.hoy, prom: prom,
+        dias: prom > 0 ? stock / prom : null,
+        nivel: stock <= 0 ? 'sin' : 'poco',
+        peso: (typeof esTipoVenta === 'function') && esTipoVenta(p.tipoVenta || p.formaVenta || ''),
+        silenciado: !!(sil[n] && sil[n] > ahora)
+      });
+    });
+    out.sort(function(a, b){ return ((b.hoy > 0) - (a.hoy > 0)) || ((a.stock > 0) - (b.stock > 0)) || ((a.dias || 0) - (b.dias || 0)) || (b.hoy - a.hoy); });
+    window._stockCriticos = out;
+    return out;
+  }
+  window._stockCriticosCalc = criticos;
+
+  // ---- sonido corto ----
+  function beep(){
+    try {
+      var C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+      var ctx = window._avisoAudio || (window._avisoAudio = new C());
+      [0, 0.18].forEach(function(t){
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = 880; g.gain.value = 0.0001;
+        o.connect(g); g.connect(ctx.destination);
+        var t0 = ctx.currentTime + t;
+        g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15);
+        o.start(t0); o.stop(t0 + 0.16);
+      });
+    } catch(e) {}
+  }
+  function notifSistema(x){
+    try {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      if (x.tipo === 'venc') { new Notification((x.dias < 0 ? '☠️ Vencido: ' : '📅 Vence pronto: ') + x.nombre, { body: 'Fecha: ' + x.fecha.split('-').reverse().join('/') + ' · stock ' + fm(x.stock), tag: 'venc-' + x.clave }); return; }
+      new Notification('⚠️ Se está acabando: ' + x.nombre, { body: (x.stock <= 0 ? 'Sin stock' : 'Quedan ' + fm(x.stock) + (x.peso ? ' g' : '')) + ' · hoy vendiste ' + fm(x.hoy) + (x.peso ? ' g' : ''), tag: 'stock-' + up(x.nombre) });
+    } catch(e) {}
+  }
+
+  // ---- carteles ----
+  var css = document.createElement('style');
+  css.textContent = [
+    '#avisoStockBox{position:fixed;top:14px;right:14px;z-index:2147483000;display:flex;flex-direction:column;gap:10px;width:340px;max-width:calc(100vw - 28px);pointer-events:none}',
+    '#avisoStockBox .as{pointer-events:auto;background:linear-gradient(150deg,#2a1215,#1a0d10);border:2px solid #f59e0b;border-radius:16px;padding:12px;box-shadow:0 14px 34px -10px rgba(0,0,0,.8);animation:asIn .35s ease-out}',
+    '#avisoStockBox .as.sin{border-color:#ef4444}',
+    '#avisoStockBox .as.venc{border-color:#a78bfa;background:linear-gradient(150deg,#1e1236,#140d24)}',
+    '#avisoStockBox .as.venc .ast{color:#c4b5fd}',
+    '#avisoStockBox .as.venc .asd b{color:#c4b5fd}',
+    '#avisoStockBox .as.venc.sin{border-color:#ef4444}',
+    '#avisoStockBox .as.venc.sin .ast, #avisoStockBox .as.venc.sin .asd b{color:#f87171}',
+    '@keyframes asIn{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}',
+    '#avisoStockBox .ast{font-size:10px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#fbbf24;display:flex;align-items:center;gap:6px}',
+    '#avisoStockBox .as.sin .ast{color:#f87171}',
+    '#avisoStockBox .asx{margin-left:auto;background:none;border:none;color:#94a3b8;font-size:16px;cursor:pointer;line-height:1}',
+    '#avisoStockBox .asr{display:flex;gap:10px;align-items:center;margin-top:8px}',
+    '#avisoStockBox .asi{width:52px;height:52px;border-radius:12px;background:#0f172a;border:1px solid #334155;overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:900;color:#94a3b8}',
+    '#avisoStockBox .asi img{width:100%;height:100%;object-fit:cover}',
+    '#avisoStockBox .asn{font-size:13px;font-weight:900;color:#fff;text-transform:uppercase;line-height:1.15}',
+    '#avisoStockBox .asd{font-size:11px;font-weight:800;color:#cbd5e1;margin-top:3px}',
+    '#avisoStockBox .asd b{color:#fbbf24}',
+    '#avisoStockBox .as.sin .asd b{color:#f87171}',
+    '#avisoStockBox .asb{display:flex;gap:6px;margin-top:10px}',
+    '#avisoStockBox .asb button{flex:1;border:none;border-radius:9px;padding:7px 6px;font-size:10px;font-weight:900;text-transform:uppercase;cursor:pointer}',
+    '#avisoStockBox .mas{pointer-events:auto;text-align:center;font-size:10px;font-weight:900;color:#fbbf24;background:#1a0d10;border:1px dashed #f59e0b;border-radius:12px;padding:8px;cursor:pointer}'
+  ].join('\n');
+  document.head.appendChild(css);
+  function caja(){
+    var b = document.getElementById('avisoStockBox');
+    if (!b) { b = document.createElement('div'); b.id = 'avisoStockBox'; document.body.appendChild(b); b.addEventListener('click', clic); }
+    return b;
+  }
+  // ===== carteles (stock que se acaba + vencimientos) =====
+  // Quedan en pantalla hasta que los cerrás, aunque cierres y vuelvas a abrir la app.
+  var K_VENC_CERRADOS = 'natanael_venc_cerrados', DIAS_VENC = 15;
+  var cola = [], expandido = false;
+  function foto(p){
+    var raw = String(p.foto || p.imagen || '').trim(); if (!raw) return '';
+    try { return typeof driveUrl === 'function' ? driveUrl(raw) : raw; } catch(e) { return raw; }
+  }
+  function fmtF(iso){ return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : ''; }
+  function htmlCartel(x, i){
+    var f = foto(x.p);
+    var img = '<div class="asi">' + (f ? '<img src="' + esc(f) + '" onerror="this.remove()">' : esc(String(x.nombre).charAt(0))) + '</div>';
+    if (x.tipo === 'venc') {
+      var t = x.dias < 0 ? '☠️ Vencido' : x.dias === 0 ? '⏰ Vence hoy' : '📅 Vence pronto';
+      var cuando = x.dias < 0 ? 'Venció el <b>' + fmtF(x.fecha) + '</b> (hace ' + (-x.dias) + ' día' + (x.dias === -1 ? '' : 's') + ')'
+                 : x.dias === 0 ? 'Vence <b>hoy</b> (' + fmtF(x.fecha) + ')'
+                 : 'Vence el <b>' + fmtF(x.fecha) + '</b> · en ' + x.dias + ' día' + (x.dias === 1 ? '' : 's');
+      return '<div class="as venc ' + (x.dias <= 0 ? 'sin' : '') + '" data-i="' + i + '"><div class="ast">' + t + '<button class="asx" data-a="ok" title="Sacar">✕</button></div>' +
+        '<div class="asr">' + img + '<div style="min-width:0"><div class="asn">' + esc(x.nombre) + '</div><div class="asd">' + cuando + '</div><div class="asd" style="color:#94a3b8">Stock: ' + fm(x.stock) + (x.peso ? ' g' : '') + '</div></div></div>' +
+        '<div class="asb"><button data-a="ver" style="background:#a78bfa;color:#1e1036">✏️ Cambiar fecha</button><button data-a="ok" style="background:#10b981;color:#062016">Listo, lo saco</button></div></div>';
+    }
+    var suf = x.peso ? ' g' : '';
+    var cuanto = x.stock <= 0 ? '<b>Sin stock</b>' : 'Quedan <b>' + fm(x.stock) + suf + '</b>';
+    var alc = x.stock > 0 && x.dias != null ? (x.dias < 1 ? ' · alcanza para <b>menos de 1 día</b>' : ' · alcanza ~' + fm(Math.round(x.dias * 10) / 10) + ' días') : '';
+    return '<div class="as ' + x.nivel + '" data-i="' + i + '"><div class="ast">' + (x.stock <= 0 ? '🛑 Sin stock' : '⚠️ Se está acabando') + '<button class="asx" data-a="ok" title="Sacar">✕</button></div>' +
+      '<div class="asr">' + img + '<div style="min-width:0"><div class="asn">' + esc(x.nombre) + '</div><div class="asd">' + cuanto + alc + '</div><div class="asd" style="color:#94a3b8">Hoy vendiste ' + fm(x.hoy) + suf + ' · en 7 días ' + fm(x.v7) + suf + '</div></div></div>' +
+      '<div class="asb"><button data-a="ver" style="background:#f59e0b;color:#1a0d10">🛒 Ver</button><button data-a="sil" style="background:#334155;color:#e2e8f0">Silenciar 7 d</button><button data-a="ok" style="background:#10b981;color:#062016">Entendido</button></div></div>';
+  }
+  function pintarCarteles(){
+    var b = caja();
+    var n = expandido ? cola.length : Math.min(3, cola.length);
+    var html = cola.slice(0, n).map(htmlCartel).join('');
+    if (cola.length > 3) html += '<div class="mas" data-a="exp">' + (expandido ? '▲ Mostrar menos' : '▼ Ver ' + (cola.length - 3) + ' aviso' + (cola.length - 3 === 1 ? '' : 's') + ' más') + '</div>';
+    if (cola.length > 1) html += '<div class="mas" data-a="todos" style="border-color:#475569;color:#94a3b8">✕ Sacar todos (' + cola.length + ')</div>';
+    b.innerHTML = html;
+    b.style.maxHeight = 'calc(100vh - 28px)'; b.style.overflowY = expandido ? 'auto' : 'visible';
+  }
+  function pedirPermiso(){ try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch(e) {} }
+  function cerrar(x){
+    if (x.tipo === 'venc') {
+      var vc = lsGet(K_VENC_CERRADOS, {}); vc[x.clave] = Date.now(); lsSet(K_VENC_CERRADOS, vc);
+    } else {
+      var av = lsGet(K_AVISADOS, {}); if (av.fecha === hoyStr() && av.k) { av.k[x.clave] = { t: (av.k[x.clave] && av.k[x.clave].t) || Date.now(), cerrado: 1 }; lsSet(K_AVISADOS, av); }
+    }
+  }
+  function clic(e){
+    var a = e.target.closest('[data-a]'); if (!a) return;
+    pedirPermiso();
+    var acc = a.getAttribute('data-a');
+    if (acc === 'exp') { expandido = !expandido; pintarCarteles(); return; }
+    if (acc === 'todos') { cola.forEach(cerrar); cola = []; expandido = false; pintarCarteles(); return; }
+    var card = a.closest('[data-i]'); if (!card) return;
+    var idx = +card.getAttribute('data-i'), x = cola[idx]; if (!x) return;
+    if (acc === 'ver') {                                                   // "Ver" no lo saca: queda hasta que lo cerrás
+      if (x.tipo === 'venc' && typeof abrirEditVencWidget === 'function') { try { abrirEditVencWidget(String(x.p.id || x.p.IDPRODUCTOS || '')); return; } catch(e) {} }
+      verProducto(x.p); return;
+    }
+    if (acc === 'sil') { var s = lsGet(K_SILENCIO, {}); s[up(x.nombre)] = Date.now() + 7 * 86400000; lsSet(K_SILENCIO, s); }
+    cerrar(x); cola.splice(idx, 1); pintarCarteles();
+  }
+  function irPanel(){
+    try { cambiarVista('ventas'); } catch(e) {}
+    try { window._pcSetTab && window._pcSetTab('comp', 'prod'); } catch(e) {}
+    setTimeout(function(){ var b = document.getElementById('panelCompacto'); if (b) b.scrollIntoView({ block: 'center' }); }, 300);
+  }
+  function verProducto(p){
+    var cat = String(p.categoria || p.nombre || '');
+    try {
+      cambiarVista('estadisticas'); switchStatsTab('productos');
+      setTimeout(function(){ var i = document.getElementById('buscadorCatGlobal'); if (i) { i.value = cat; window._buscadorSinAutoAbrir = true; try { renderBuscadorCatGlobal(); } finally { window._buscadorSinAutoAbrir = false; } i.scrollIntoView({ block: 'center' }); } }, 250);
+    } catch(e) {}
+  }
+
+  // ---- vencimientos: vencidos o que vencen en los próximos 15 días (con stock) ----
+  function vencimientos(){
+    var out = [], vistos = {};
+    var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+    ((typeof _sheetProductos !== "undefined" && _sheetProductos) || window._sheetProductos || []).forEach(function(p){
+      var raw = p.vencimiento || p.fechaVencimiento || ''; if (!raw) return;
+      var iso = ''; try { iso = window._vencAInput ? window._vencAInput(String(raw).slice(0, 10).indexOf('-') === 4 ? String(raw).slice(0, 10) : raw) : ''; } catch(e) {}
+      if (!iso) return;
+      var d = new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+      var dias = Math.round((d - hoy) / 86400000);
+      if (dias > DIAS_VENC) return;
+      var stock = 0; try { stock = _stockVisibleProducto(p); } catch(e) { stock = Number(p.stock) || 0; }
+      if (!(stock > 0)) return;
+      var nivel = dias < 0 ? 'vencido' : dias <= 3 ? 'ya' : 'pronto';
+      var clave = up(p.nombre) + '|' + iso + '|' + nivel;
+      if (vistos[clave]) return; vistos[clave] = 1;
+      out.push({ tipo: 'venc', p: p, nombre: p.nombre, fecha: iso, dias: dias, stock: stock, clave: clave,
+                 peso: (typeof esTipoVenta === 'function') && esTipoVenta(p.tipoVenta || p.formaVenta || '') });
+    });
+    out.sort(function(a, b){ return a.dias - b.dias; });
+    window._vencimientosProximos = out;
+    return out;
+  }
+  window._vencimientosCalc = vencimientos;
+
+  // ---- revisar ----
+  var _primera = true;
+  function revisar(){
+    var lista = [], vl = [];
+    try { lista = criticos(); } catch(e) {}
+    try { vl = vencimientos(); } catch(e) {}
+    var av = lsGet(K_AVISADOS, {}); if (av.fecha !== hoyStr()) av = { fecha: hoyStr(), k: {} };
+    var nuevos = [], vigentes = {};
+    // stock: un aviso por producto y nivel por día; queda hasta que lo cerrás (o hasta que repongas)
+    lista.forEach(function(x){
+      if (x.silenciado || !(x.hoy > 0)) return;
+      x.tipo = 'stock'; x.clave = up(x.nombre) + '|' + x.nivel;
+      var reg = av.k[x.clave];
+      if (reg && reg.cerrado) return;
+      vigentes[x.clave] = x;
+      if (!reg) { av.k[x.clave] = { t: Date.now() }; nuevos.push(x); }
+    });
+    lsSet(K_AVISADOS, av);
+    // vencimientos: quedan hasta que los sacás (y vuelven si cambia la etapa: pronto → ya → vencido)
+    var vc = lsGet(K_VENC_CERRADOS, {});
+    var avVenc = lsGet('natanael_venc_avisados', {});
+    vl.forEach(function(x){
+      if (vc[x.clave]) return;
+      vigentes[x.clave] = x;
+      if (!avVenc[x.clave]) { avVenc[x.clave] = Date.now(); nuevos.push(x); }
+    });
+    lsSet('natanael_venc_avisados', avVenc);
+    // armar la cola: lo que ya estaba (si sigue vigente) + lo nuevo arriba
+    var antes = {}; cola.forEach(function(c){ antes[c.clave] = 1; });
+    var nuevaCola = [];
+    nuevos.forEach(function(x){ if (vigentes[x.clave]) nuevaCola.push(vigentes[x.clave]); });
+    cola.forEach(function(c){ if (vigentes[c.clave] && nuevaCola.indexOf(vigentes[c.clave]) < 0) nuevaCola.push(vigentes[c.clave]); });
+    Object.keys(vigentes).forEach(function(k){ var x = vigentes[k]; if (nuevaCola.indexOf(x) < 0) nuevaCola.push(x); });   // al abrir la app: los que siguen pendientes
+    var cambio = nuevaCola.length !== cola.length || nuevaCola.some(function(x, i){ return !cola[i] || cola[i].clave !== x.clave; });
+    cola = nuevaCola;
+    try { window._pcProgramar && window._pcProgramar(); } catch(e) {}
+    if (cambio || _primera) pintarCarteles();
+    _primera = false;
+    var deVerdadNuevos = nuevos.filter(function(x){ return !antes[x.clave]; });
+    if (deVerdadNuevos.length) { deVerdadNuevos.forEach(notifSistema); beep(); }
+  }
+  window._revisarStockAviso = revisar;
+
+  // después de cada venta (cuando la app ya descontó el stock) y cada 45 s
+  (function engancharVenta(){
+    if (typeof window.confirmarVenta !== 'function') return setTimeout(engancharVenta, 600);
+    if (window.confirmarVenta._aviso) return;
+    var orig = window.confirmarVenta;
+    var w = function(){ var r = orig.apply(this, arguments); setTimeout(revisar, 2500); setTimeout(revisar, 8000); return r; };
+    w._aviso = 1; window.confirmarVenta = w;
+  })();
+  setTimeout(revisar, 20000);
+  setInterval(revisar, 45000);
 })();
 </script>
 </body>
