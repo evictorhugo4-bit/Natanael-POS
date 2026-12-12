@@ -10781,6 +10781,7 @@ if (indicator) indicator.classList.remove('hidden');
             const porPesoFull = todos.filter(p=>p.esPeso).sort((a,b)=>b.cantidad-a.cantidad);
             const porUnidadFull = todos.filter(p=>!p.esPeso).sort((a,b)=>b.cantidad-a.cantidad);
             window._topProductosFull = { gramos: porPesoFull, unidad: porUnidadFull };
+            try { window._pcProgramar && window._pcProgramar(); } catch(e) {}
 
             if (elGramos) {
                 const porPeso = porPesoFull.slice(0,6);
@@ -28748,6 +28749,8 @@ function revisarAlertasCompra7Dias(){
     .map(x => ({ ...x, faltante: Math.max(x.stockMin, x.vendido7) - x.stockActual }))
     .sort((a, b) => (b.faltante - a.faltante) || (b.vendido7 - a.vendido7) || String(a.categoria).localeCompare(String(b.categoria)));
 
+    window._alertaCompraDatos = { alertas: alertasTodas, texto: textoRangoAlerta, conFecha: !!fechaConfigAlerta };
+    try { window._pcProgramar && window._pcProgramar(); } catch(e) {}
     const alertasGramos = alertasTodas.filter(a => a.tipoGrupo === 'gramos').slice(0, 12);
     const alertasUnidad = alertasTodas.filter(a => a.tipoGrupo !== 'gramos').slice(0, 12);
     const alertas = [...alertasGramos, ...alertasUnidad];
@@ -47610,6 +47613,293 @@ window.spToggleColumnas = function () {
       try { if (typeof renderClientes === 'function') renderClientes(); } catch (e) {}
     }
   };
+})();
+</script>
+
+<script id="panelCompactoScript">
+/* ============================================================
+   PANEL COMPACTO: Comprar + Top 7 días + Deudores (con A favor)
+   en una sola franja de 3 cuadros de altura fija (PC) o
+   acordeón (celular). Los widgets viejos siguen calculando,
+   pero quedan ocultos; este panel lee sus resultados.
+   ============================================================ */
+(function(){
+  'use strict';
+  var DAY = 86400000;
+  var LS = 'natanael_panel_compacto';
+  var st = { compTab: 'todos', topTab: 'unidad', topOrden: 'importe', deuTab: 'monto', abiertos: { deudores: true } };
+  try { var g = JSON.parse(localStorage.getItem(LS) || '{}'); for (var k in g) st[k] = g[k]; } catch(e) {}
+  function guardar(){ try { localStorage.setItem(LS, JSON.stringify(st)); } catch(e) {} }
+  function esc(s){ return (window.Utils && Utils.escHtml) ? Utils.escHtml(String(s == null ? '' : s)) : String(s == null ? '' : s); }
+  function fm(n){ return (window.Utils && Utils.fmt) ? Utils.fmt(Math.round(Number(n) || 0)) : String(Math.round(Number(n) || 0)); }
+  function up(s){ return String(s == null ? '' : s).trim().toUpperCase(); }
+  function img(raw){ raw = String(raw || '').trim(); if (!raw) return ''; try { return typeof driveUrl === 'function' ? driveUrl(raw) : raw; } catch(e) { return raw; } }
+  function esCel(){ return window.innerWidth < 900; }
+
+  // ---------- estilos ----------
+  var css = document.createElement('style');
+  css.textContent = [
+    'body.pc-on #widgetComprarStock7d, body.pc-on #widgetAFavor, body.pc-on #widgetDeudores, body.pc-on .pc-ocultar{display:none!important}',
+    '#panelCompacto{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}',
+    '#panelCompacto .pcc{background:linear-gradient(160deg,#162033,#111a2b);border:1px solid #24324a;border-radius:18px;overflow:hidden;display:flex;flex-direction:column;height:340px;min-width:0}',
+    '#panelCompacto .pch{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid #24324a;cursor:default}',
+    '#panelCompacto .pct{font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}',
+    '#panelCompacto .pcn{font-size:9.5px;font-weight:900;padding:2px 8px;border-radius:999px}',
+    '#panelCompacto .pcr{margin-left:auto;font-size:13px;font-weight:900;white-space:nowrap}',
+    '#panelCompacto .pcf{font-size:9px;color:#64748b;margin-left:4px}',
+    '#panelCompacto .pctabs{display:flex;gap:5px;padding:8px 12px 4px;flex-wrap:wrap}',
+    '#panelCompacto .pctab{font-size:9.5px;font-weight:900;padding:4px 10px;border-radius:999px;border:1px solid #334155;color:#94a3b8;background:transparent;cursor:pointer;text-transform:uppercase}',
+    '#panelCompacto .pctab.on{background:#334155;color:#fff}',
+    '#panelCompacto .pcl{padding:4px 8px 8px;overflow-y:auto;flex:1;min-height:0}',
+    '#panelCompacto .pcrow{display:flex;align-items:center;gap:9px;padding:6px;border-radius:10px;cursor:pointer}',
+    '#panelCompacto .pcrow:nth-child(odd){background:rgba(255,255,255,.025)}',
+    '#panelCompacto .pcrow:hover{background:rgba(255,255,255,.06)}',
+    '#panelCompacto .pcav{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:#0f172a;border:1px solid #334155;overflow:hidden;font-size:11px;font-weight:900;color:#94a3b8}',
+    '#panelCompacto .pcav img{width:100%;height:100%;object-fit:cover}',
+    '#panelCompacto .pcav.c{border-radius:50%;color:#fff;border:none}',
+    '#panelCompacto .pcm{flex:1;min-width:0}',
+    '#panelCompacto .pcnm{font-size:11px;font-weight:800;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase}',
+    '#panelCompacto .pcs{font-size:9.5px;font-weight:700;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '#panelCompacto .pcbar{height:4px;border-radius:4px;background:#0f172a;margin-top:3px;overflow:hidden}',
+    '#panelCompacto .pcbar i{display:block;height:100%;border-radius:4px}',
+    '#panelCompacto .pcamt{font-size:12px;font-weight:900;font-family:Consolas,monospace;text-align:right;white-space:nowrap}',
+    '#panelCompacto .pcchip{font-size:10px;font-weight:900;padding:3px 7px;border-radius:7px;white-space:nowrap}',
+    '#panelCompacto .pcbtn{font-size:11px;font-weight:900;padding:5px 8px;border-radius:8px;background:#ef4444;color:#fff;border:none;cursor:pointer}',
+    '#panelCompacto .pcft{display:flex;align-items:center;gap:6px;padding:8px 14px;border-top:1px solid #24324a;font-size:10px;font-weight:800;color:#94a3b8;min-height:34px}',
+    '#panelCompacto .pcft a{margin-left:auto;color:#a78bfa;font-weight:900;cursor:pointer;white-space:nowrap}',
+    '#panelCompacto .pcvacio{padding:26px 10px;text-align:center;font-size:10px;font-weight:900;color:#64748b;text-transform:uppercase}',
+    '#panelCompacto .pcrk{width:14px;font-size:10px;font-weight:900;color:#64748b;text-align:center;flex-shrink:0}',
+    '#panelCompacto .pcflecha{display:none;font-size:12px;color:#64748b;margin-left:6px}',
+    '#panelCompacto .pcstrip{display:none}',
+    /* celular: acordeón */
+    '#panelCompacto.cel{grid-template-columns:1fr;gap:10px}',
+    '#panelCompacto.cel .pcc{height:auto}',
+    '#panelCompacto.cel .pch{cursor:pointer}',
+    '#panelCompacto.cel .pcflecha{display:inline}',
+    '#panelCompacto.cel .pcc.abierto .pcflecha{display:inline-block;transform:rotate(180deg)}',
+    '#panelCompacto.cel .pcc:not(.abierto) .pctabs, #panelCompacto.cel .pcc:not(.abierto) .pcl, #panelCompacto.cel .pcc:not(.abierto) .pcft{display:none}',
+    '#panelCompacto.cel .pcc:not(.abierto) .pch{border-bottom:none}',
+    '#panelCompacto.cel .pcc:not(.abierto) .pcstrip{display:flex;gap:6px;padding:0 12px 10px;overflow-x:auto}',
+    '#panelCompacto.cel .pcc.abierto .pcl{max-height:330px}',
+    '#panelCompacto .pcmini{display:flex;align-items:center;gap:5px;background:#0f172a;border:1px solid #334155;border-radius:999px;padding:3px 9px 3px 3px;font-size:10px;font-weight:900;white-space:nowrap;color:#e2e8f0}',
+    '#panelCompacto .pcmini .pcav{width:20px;height:20px;font-size:8px}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  // ---------- armado del contenedor ----------
+  var box = null;
+  function asegurar(){
+    if (box && box.isConnected) return box;
+    var g = document.getElementById('dashTopProductosGramos');
+    var grid = g && g.closest('.grid');
+    if (!grid) return null;
+    grid.classList.add('pc-ocultar');
+    box = document.createElement('div');
+    box.id = 'panelCompacto';
+    box.innerHTML = '<div class="pcc" data-k="comprar"></div><div class="pcc" data-k="top"></div><div class="pcc" data-k="deudores"></div>';
+    grid.parentNode.insertBefore(box, grid);
+    document.body.classList.add('pc-on');
+    box.addEventListener('click', clic);
+    return box;
+  }
+  function av(foto, letra, redondo, color){
+    var f = img(foto);
+    var ini = esc(String(letra || '?').trim().slice(0, 2).toUpperCase());
+    var est = redondo ? ' style="background:' + (color || '#334155') + '"' : '';
+    if (!f) return '<div class="pcav' + (redondo ? ' c' : '') + '"' + est + '>' + ini + '</div>';
+    return '<div class="pcav' + (redondo ? ' c' : '') + '"' + est + '><img src="' + esc(f) + '" loading="lazy" onerror="this.remove()"></div>';
+  }
+  var COL = ['#b45309', '#9d174d', '#1d4ed8', '#047857', '#6d28d9', '#0e7490', '#be123c', '#4d7c0f'];
+  function colorDe(n){ n = String(n || ''); var s = 0; for (var i = 0; i < n.length; i++) s = (s * 31 + n.charCodeAt(i)) | 0; return COL[Math.abs(s) % COL.length]; }
+  function iniciales(n){ return String(n || '?').split(/\s+/).slice(0, 2).map(function(w){ return w.charAt(0); }).join(''); }
+  function tabs(grupo, lista, actual){
+    return '<div class="pctabs">' + lista.map(function(t){
+      return '<button type="button" class="pctab' + (t[0] === actual ? ' on' : '') + '" data-tab="' + grupo + '" data-v="' + t[0] + '"' + (t[2] ? ' style="' + t[2] + '"' : '') + '>' + t[1] + '</button>';
+    }).join('') + '</div>';
+  }
+  function head(ico, tit, color, extra, derecha){
+    return '<div class="pch" data-acc="1"><span>' + ico + '</span><span class="pct" style="color:' + color + '">' + tit + '</span>' + (extra || '') + '<span class="pcr">' + (derecha || '') + '</span><span class="pcflecha">▾</span></div>';
+  }
+
+  // ---------- COMPRAR ----------
+  function htmlComprar(){
+    var d = window._alertaCompraDatos || { alertas: [], texto: '' };
+    var todas = (d.alertas || []);
+    var nG = todas.filter(function(a){ return a.tipoGrupo === 'gramos'; }).length, nU = todas.length - nG;
+    var lista = st.compTab === 'gramos' ? todas.filter(function(a){ return a.tipoGrupo === 'gramos'; })
+              : st.compTab === 'unidad' ? todas.filter(function(a){ return a.tipoGrupo !== 'gramos'; }) : todas;
+    var vend = d.conFecha ? 'vendió' : 'vendió 7d';
+    var filas = lista.map(function(a){
+      var gr = a.tipoGrupo === 'gramos', suf = gr ? ' g' : '';
+      var sinStock = (Number(a.stockActual) || 0) <= 0;
+      return '<div class="pcrow" data-cat="' + esc(a.categoria) + '">' + av(a.foto, a.categoria) +
+        '<div class="pcm"><div class="pcnm">' + esc(a.categoria) + '</div><div class="pcs">stock ' + fm(a.stockActual) + suf + ' · ' + vend + ' ' + fm(a.vendido7) + suf + ' · ' + fm(a.productos) + ' prod.</div></div>' +
+        '<span class="pcchip" style="background:' + (sinStock ? '#7f1d1d;color:#fecaca' : '#78350f;color:#fde68a') + '">+' + fm(a.faltante) + suf + '</span>' +
+        '<button type="button" class="pcbtn" data-cat-btn="' + esc(a.categoria) + '" title="Ver esta categoría en Productos">🛒</button></div>';
+    }).join('');
+    var sinSt = todas.filter(function(a){ return (Number(a.stockActual) || 0) <= 0; }).length;
+    var strip = todas.slice(0, 4).map(function(a){ return '<span class="pcmini">' + av(a.foto, a.categoria) + esc(String(a.categoria).slice(0, 14)) + ' +' + fm(a.faltante) + '</span>'; }).join('');
+    return head('⚠️', 'Comprar', '#f87171', '<span class="pcn" style="background:#7f1d1d;color:#fecaca">' + todas.length + '</span>', '<span style="font-size:9.5px;color:#94a3b8">' + (sinSt ? sinSt + ' sin stock' : '') + '</span>') +
+      '<div class="pcstrip">' + (strip || '<span class="pcs">Nada para comprar 👌</span>') + '</div>' +
+      tabs('comp', [['todos', 'Todos ' + todas.length], ['unidad', 'Unidad ' + nU], ['gramos', 'Gramos ' + nG]], st.compTab) +
+      '<div class="pcl">' + (filas || '<div class="pcvacio">Nada para comprar 👌</div>') + '</div>' +
+      '<div class="pcft"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(d.texto || '') + '</span><a data-act="fechaComprar">📅 Fecha</a></div>';
+  }
+
+  // ---------- TOP 7 DÍAS ----------
+  function htmlTop(){
+    var d = window._topProductosFull || { gramos: [], unidad: [] };
+    var tipo = st.topTab === 'gramos' ? 'gramos' : 'unidad';
+    var campo = st.topOrden === 'ganancia' ? 'ganancia' : 'importe';
+    var lista = (d[tipo] || []).slice().sort(function(a, b){ return (Number(b[campo]) || 0) - (Number(a[campo]) || 0); });
+    var max = lista.length ? (Number(lista[0][campo]) || 1) : 1;
+    var totalAll = (d.gramos || []).concat(d.unidad || []).reduce(function(s, p){ return s + (Number(p.importe) || 0); }, 0);
+    var foto = function(n){ try { var pr = (_sheetProductos || []).find(function(x){ return up(x.nombre) === up(n); }); return pr ? (pr.foto || pr.imagen || '') : ''; } catch(e) { return ''; } };
+    var suf = tipo === 'gramos' ? ' g' : ' u';
+    var filas = lista.slice(0, 30).map(function(p, i){
+      var v = Number(p[campo]) || 0;
+      return '<div class="pcrow" data-prod="' + esc(p.nombre) + '"><span class="pcrk">' + (i + 1) + '</span>' + av(foto(p.nombre), p.nombre) +
+        '<div class="pcm"><div class="pcnm">' + (window._fichaBtn ? window._fichaBtn(p.nombre) + ' ' : '') + esc(p.nombre) + '</div><div class="pcbar"><i style="width:' + Math.max(3, Math.round(v / max * 100)) + '%;background:' + (campo === 'ganancia' ? '#facc15' : '#34d399') + '"></i></div></div>' +
+        '<div><div class="pcamt" style="color:' + (campo === 'ganancia' ? '#facc15' : '#34d399') + '">$' + fm(v) + '</div><div class="pcs" style="text-align:right">' + fm(p.cantidad) + suf + ' · ' + (campo === 'ganancia' ? 'vendió $' + fm(p.importe) : 'gan $' + fm(p.ganancia)) + '</div></div></div>';
+    }).join('');
+    var top3 = (d.unidad || []).concat(d.gramos || []).sort(function(a, b){ return (b.importe || 0) - (a.importe || 0); }).slice(0, 3);
+    var strip = top3.map(function(p){ return '<span class="pcmini">' + av(foto(p.nombre), p.nombre) + esc(String(p.nombre).slice(0, 14)) + ' $' + fm(p.importe) + '</span>'; }).join('');
+    return head('🏆', 'Top 7 días', '#34d399', '', '<span style="color:#34d399">$' + fm(totalAll) + '</span>') +
+      '<div class="pcstrip">' + (strip || '<span class="pcs">Sin ventas</span>') + '</div>' +
+      tabs('top', [['unidad', 'Unidad'], ['gramos', 'Gramos']], st.topTab).replace('</div>', '') +
+      ['importe', 'ganancia'].map(function(o, i){ return '<button type="button" class="pctab' + (st.topOrden === o ? ' on' : '') + '" data-tab="orden" data-v="' + o + '"' + (i === 0 ? ' style="margin-left:auto"' : '') + '>' + (o === 'importe' ? '$ Vendido' : 'Ganancia') + '</button>'; }).join('') + '</div>' +
+      '<div class="pcl">' + (filas || '<div class="pcvacio">Sin ventas por ' + (tipo === 'gramos' ? 'peso' : 'unidad') + ' en 7 días</div>') + '</div>' +
+      '<div class="pcft"><span>Barra = comparado con el 1°</span><a data-act="topTodos">Ver todos ›</a></div>';
+  }
+
+  // ---------- DEUDORES (+ A FAVOR) ----------
+  function ultimoPagoPorCliente(){
+    var m = {};
+    try {
+      var pv = (typeof _pagoVentasSheet !== 'undefined' ? _pagoVentasSheet : window._pagoVentasSheet) || [];
+      pv.forEach(function(p){
+        var n = up(p.cliente || p.CLIENTE); if (!n) return;
+        var f = 0; try { f = parseFechaNum(p.fechaISO || p.fecha || p.FECHA || ''); } catch(e) {}
+        if (f && (!m[n] || f > m[n])) m[n] = f;
+      });
+    } catch(e) {}
+    return m;
+  }
+  function diasDesde(fnum){
+    if (!fnum) return null; var s = String(fnum);
+    var d = new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
+    var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+    return Math.max(0, Math.round((hoy - d) / DAY));
+  }
+  function htmlDeudores(){
+    var mapa = window._deudaMapClientes;
+    var cls = (typeof clientesDB !== 'undefined' ? clientesDB : []) || [];
+    var w = document.getElementById('widgetDeudores');
+    var ids = (w && Array.isArray(w._dcIds)) ? w._dcIds : null;   // lista confirmada (no salta con datos a medio sincronizar)
+    var lista = [];
+    if (mapa && mapa.size) cls.forEach(function(c){
+      var d = mapa.get(c.id) || 0;
+      if (ids ? ids.indexOf(String(c.id)) !== -1 : d > 0.5) if (d > 0.5) lista.push({ c: c, d: d });
+    });
+    var up_ = ultimoPagoPorCliente();
+    lista.forEach(function(x){ x.dias = diasDesde(up_[up(x.c.nombre)]); });
+    var total = lista.reduce(function(s, x){ return s + x.d; }, 0);
+    var masDe30 = lista.filter(function(x){ return x.dias === null || x.dias >= 30; });
+    var vis = st.deuTab === 'vieja' ? lista.slice().sort(function(a, b){ return ((b.dias === null ? 9999 : b.dias) - (a.dias === null ? 9999 : a.dias)) || (b.d - a.d); })
+            : st.deuTab === '30' ? masDe30.slice().sort(function(a, b){ return b.d - a.d; })
+            : lista.slice().sort(function(a, b){ return (b.d - a.d) || String(a.c.nombre).localeCompare(String(b.c.nombre)); });
+    var max = lista.reduce(function(m, x){ return Math.max(m, x.d); }, 1);
+    var filas = vis.map(function(x){
+      var c = x.c, dias = x.dias;
+      var txt = dias === null ? 'sin pagos registrados' : (dias >= 15 ? 'sin pagar hace ' + dias + ' d' : 'último pago hace ' + dias + ' d');
+      var col = dias === null || dias >= 30 ? '#f87171' : dias >= 15 ? '#fbbf24' : '#64748b';
+      return '<div class="pcrow" data-cli="' + esc(String(c.id)) + '">' + av(c.imagen || c.foto, iniciales(c.nombre), true, colorDe(c.nombre)) +
+        '<div class="pcm"><div class="pcnm">' + esc(c.nombre) + '</div><div class="pcbar"><i style="width:' + Math.max(3, Math.round(x.d / max * 100)) + '%;background:#ef4444"></i></div></div>' +
+        '<div><div class="pcamt" style="color:#f87171">$' + fm(x.d) + '</div><div class="pcs" style="text-align:right;color:' + col + '">' + txt + '</div></div></div>';
+    }).join('');
+    var af = cls.filter(function(c){ return (parseFloat(c.aFavor) || 0) > 0; }).sort(function(a, b){ return (parseFloat(b.aFavor) || 0) - (parseFloat(a.aFavor) || 0); });
+    var afTxt = af.length ? af.slice(0, 3).map(function(c){ return '<b data-cli="' + esc(String(c.id)) + '" style="color:#60a5fa;cursor:pointer">' + esc(c.nombre) + ' $' + fm(c.aFavor) + '</b>'; }).join(', ') + (af.length > 3 ? ' y ' + (af.length - 3) + ' más' : '') : '<span style="color:#475569">nadie</span>';
+    var strip = lista.slice().sort(function(a, b){ return b.d - a.d; }).slice(0, 3).map(function(x){ return '<span class="pcmini">' + av(x.c.imagen || x.c.foto, iniciales(x.c.nombre), true, colorDe(x.c.nombre)) + esc(String(x.c.nombre).slice(0, 12)) + ' $' + fm(x.d) + '</span>'; }).join('');
+    return head('🔴', 'Deudores', '#f87171', '<span class="pcn" style="background:#7f1d1d;color:#fecaca">' + lista.length + '</span>', '<span style="color:#f87171">$' + fm(total) + '</span>') +
+      '<div class="pcstrip">' + (strip || '<span class="pcs">Sin deudores 🎉</span>') + '</div>' +
+      tabs('deu', [['monto', 'Mayor deuda'], ['vieja', 'Más vieja'], ['30', 'Sin pagar +30 d (' + masDe30.length + ')']], st.deuTab) +
+      '<div class="pcl">' + (filas || '<div class="pcvacio">' + (st.deuTab === '30' ? 'Nadie lleva +30 días sin pagar' : 'Sin deudores 🎉') + '</div>') + '</div>' +
+      '<div class="pcft"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">💙 A favor: ' + afTxt + '</span><a data-act="clientes">Clientes ›</a></div>';
+  }
+
+  // ---------- pintar sin saltos ----------
+  function pintar(){
+    var b = asegurar(); if (!b) return;
+    var cel = esCel(); b.classList.toggle('cel', cel);
+    var F = { comprar: htmlComprar, top: htmlTop, deudores: htmlDeudores };
+    Array.prototype.forEach.call(b.querySelectorAll('.pcc'), function(card){
+      var k = card.getAttribute('data-k'), html = '';
+      try { html = F[k](); } catch(e) { console.warn('panel compacto', k, e); return; }
+      card.classList.toggle('abierto', !!(st.abiertos && st.abiertos[k]));
+      if (card._html === html) return;
+      var l = card.querySelector('.pcl'), y = l ? l.scrollTop : 0;
+      card.innerHTML = html; card._html = html;
+      var l2 = card.querySelector('.pcl'); if (l2 && y) l2.scrollTop = y;
+    });
+  }
+  var _t = null;
+  window._pcProgramar = function(inmediato){ clearTimeout(_t); _t = setTimeout(pintar, inmediato ? 0 : 1200); };
+
+  // ---------- clics ----------
+  function clic(e){
+    var t = e.target;
+    if (t.closest('[data-ficha-cli],[data-ficha-prov],[data-ficha]')) return;   // ícono 📊: abre su ficha
+    var tab = t.closest('[data-tab]');
+    if (tab) {
+      var g = tab.getAttribute('data-tab'), v = tab.getAttribute('data-v');
+      if (g === 'comp') st.compTab = v; else if (g === 'top') st.topTab = v; else if (g === 'orden') st.topOrden = v; else if (g === 'deu') st.deuTab = v;
+      guardar(); var card = tab.closest('.pcc'); if (card) card._html = ''; pintar(); return;
+    }
+    var hd = t.closest('[data-acc]');
+    if (hd && box.classList.contains('cel')) {
+      var k = hd.closest('.pcc').getAttribute('data-k');
+      st.abiertos = st.abiertos || {}; st.abiertos[k] = !st.abiertos[k]; guardar(); pintar(); return;
+    }
+    var act = t.closest('[data-act]');
+    if (act) {
+      var a = act.getAttribute('data-act');
+      if (a === 'fechaComprar' && typeof abrirModalAlertaCompra === 'function') abrirModalAlertaCompra();
+      if (a === 'topTodos' && typeof abrirListaCompletaTop === 'function') abrirListaCompletaTop(st.topTab === 'gramos' ? 'gramos' : 'unidad');
+      if (a === 'clientes' && typeof cambiarVista === 'function') cambiarVista('clientes');
+      return;
+    }
+    var cli = t.closest('[data-cli]');
+    if (cli) {
+      var id = cli.getAttribute('data-cli'), c0 = null;
+      try { c0 = (clientesDB || []).find(function(c){ return String(c.id) === id; }); } catch(e) {}
+      if (typeof abrirDetalleCliente === 'function') abrirDetalleCliente(c0 ? c0.id : id);
+      return;
+    }
+    var cat = t.closest('[data-cat-btn],[data-cat]');
+    if (cat) {
+      var nombre = cat.getAttribute('data-cat-btn') || cat.getAttribute('data-cat');
+      try {
+        cambiarVista('estadisticas'); switchStatsTab('productos');
+        setTimeout(function(){ var i = document.getElementById('buscadorCatGlobal'); if (i) { i.value = nombre; if (typeof renderBuscadorCatGlobal === 'function') renderBuscadorCatGlobal(); i.scrollIntoView({ block: 'center' }); } }, 250);
+      } catch(e) {}
+      return;
+    }
+  }
+
+  // ---------- cuándo repintar ----------
+  ['renderAlertaDeudores', 'renderAlertaAFavor'].forEach(function(n){
+    var f = window[n]; if (typeof f !== 'function' || f._pc) return;
+    var w = function(){ var r = f.apply(this, arguments); try { window._pcProgramar(); } catch(e) {} return r; };
+    w._pc = 1; window[n] = w;
+  });
+  var _ancho = esCel();
+  window.addEventListener('resize', function(){ var c = esCel(); if (c !== _ancho) { _ancho = c; pintar(); } });
+  function iniciar(){
+    if (!asegurar()) return setTimeout(iniciar, 500);
+    pintar();
+    setInterval(function(){ var v = document.getElementById('vistaVentas'); if (v && !v.classList.contains('hidden')) pintar(); }, 15000);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else setTimeout(iniciar, 0);
 })();
 </script>
 </body>
