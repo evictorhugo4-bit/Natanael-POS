@@ -8121,8 +8121,8 @@ _sheetEgresosNegocio.forEach(e => {
                 }
             }
         }
-        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbzrvRHELAkMmkl3VKT137HXSpQKHRnOrd8nK0587OUIFk-b3IjXfTYkxZX7uVuje5ip/exec';
-        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbzrvRHELAkMmkl3VKT137HXSpQKHRnOrd8nK0587OUIFk-b3IjXfTYkxZX7uVuje5ip/exec';
+        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbweP1FV0eh7PnnMpyJv-u32Y9OcJ5HfFSAwu0iRG9YlQwpEIE228C_zSJsTLwRQeOVN/exec';
+        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbweP1FV0eh7PnnMpyJv-u32Y9OcJ5HfFSAwu0iRG9YlQwpEIE228C_zSJsTLwRQeOVN/exec';
         // ↗↗ COLA DE ENV?OS PENDIENTES ↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗
         // Cuando no hay internet, los POSTs se guardan en NDB.
         // Al recuperar conexión se reenvían automáticamente.
@@ -9625,7 +9625,7 @@ if (Array.isArray(data.inventario) && data.inventario.length > 0) {
             proveedor:        String(row['PROVEEDOR'] || '').trim(),
             imagen:           String(row['IMAGEN'] || '').trim(),
             foto:             String(row['IMAGEN'] || '').trim(),
-            codigos:          String(row['CODIGOS'] || '').trim(),
+            codigos:          (window._limpiarCodigosSheet ? window._limpiarCodigosSheet(row['CODIGOS']) : String(row['CODIGOS'] || '').trim()),
             vencimiento:      window._vencDeFila(row),
             fechaVencimiento: window._vencDeFila(row),
             stockMin:         parseFloat(row['STOCK MINIMO X CATEGORIA'] || 0) || 0,
@@ -22198,6 +22198,38 @@ function poblarSelectsInv() {
         // 15/03/2027 · 15/3/27 · 15-03-2027 · 15.03.2027 · 03/2027 · 3/27 (mes/año) · 2027-03-15 · 2027-03 ·
         // MARZO 2027 · MAR-27 · número de serie de Google Sheets. Devuelve 'AAAA-MM-DD' o '' si no se puede leer.
         // Mes/año sin día → último día de ese mes. ↗↗
+
+        // Códigos de barras que el Sheet convirtió en número científico (ej. 7.79367000001477e+25 = dos códigos
+        // pegados con coma que Sheets leyó como un solo número). Se recupera el primer código si es un EAN válido
+        // y se descarta lo ilegible.
+        window._eanValido = function(c) {
+            c = String(c || '');
+            if (!/^\d{8}$|^\d{12,14}$/.test(c)) return false;
+            const d = c.split('').map(Number), chk = d.pop();
+            let s = 0; d.reverse().forEach((n, i) => { s += n * (i % 2 === 0 ? 3 : 1); });
+            return (10 - (s % 10)) % 10 === chk;
+        };
+        window._limpiarCodigosSheet = function(v) {
+            if (v === null || v === undefined) return '';
+            let s = (typeof v === 'number') ? (Number.isInteger(v) && Math.abs(v) < 1e15 ? String(v) : v.toExponential(14)) : String(v);
+            s = s.trim().replace(/^'+/, '');
+            if (!s) return '';
+            const out = [];
+            s.split(/[,;\n]+/).forEach(part => {
+                let c = part.trim();
+                if (!c) return;
+                const m = c.match(/^(\d)[.,]?(\d*)e\+?(\d+)$/i);
+                if (m) {
+                    const dig = (m[1] + m[2]).replace(/0+$/, '');
+                    // probar el primer código (13 u 8 dígitos) que todavía se puede leer
+                    const cand = [dig.slice(0, 13), dig.slice(0, 8)].find(x => window._eanValido(x));
+                    if (cand) out.push(cand);
+                    return;
+                }
+                out.push(c);
+            });
+            return [...new Set(out)].join(',');
+        };
         window._vencAInput = function(v) {
             if (v === null || v === undefined) return '';
             if (v instanceof Date) return isNaN(v.getTime()) ? '' : v.getFullYear() + '-' + String(v.getMonth()+1).padStart(2,'0') + '-' + String(v.getDate()).padStart(2,'0');
