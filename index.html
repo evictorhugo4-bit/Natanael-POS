@@ -8352,9 +8352,12 @@ _sheetEgresosNegocio.forEach(e => {
                         try {
                             const d = JSON.parse(txt);
                             if (d.ok) {
+                                const _codMal = d.codigos && /^error|sin columna/i.test(String(d.codigos));
                                 if (Array.isArray(d.filas) && d.libro) {
                                     // Respuesta detallada del script al guardar un producto: dice DONDE escribio
-                                    mostrarToast('✅ Sheet "' + d.libro + '" · fila ' + d.filas.join(', ') + ' · vencimiento: ' + (d.columnaVencimiento ? ('columna ' + d.columnaVencimiento + (d.vencimiento ? ' = ' + d.vencimiento : ' (vacío)')) : 'NO HAY COLUMNA DE VENCIMIENTO'), d.columnaVencimiento ? 'success' : 'error');
+                                    mostrarToast('✅ Sheet "' + d.libro + '" · fila ' + d.filas.join(', ') + ' · vencimiento: ' + (d.columnaVencimiento ? ('columna ' + d.columnaVencimiento + (d.vencimiento ? ' = ' + d.vencimiento : ' (vacío)')) : 'NO HAY COLUMNA DE VENCIMIENTO') + (d.codigos ? ' · códigos: ' + d.codigos : ''), (d.columnaVencimiento && !_codMal) ? 'success' : 'error');
+                                } else if (_codMal) {
+                                    mostrarToast('⚠️ Producto guardado, pero los CÓDIGOS no se pudieron escribir: ' + d.codigos, 'error');
                                 } else {
                                     mostrarToast('✅ Guardado en Sheet', 'success');
                                 }
@@ -16831,7 +16834,7 @@ if (indicator) indicator.classList.remove('hidden');
         window._efLim = _efLim;
         // ===== Monto inicial de caja (opcional) para "Efectivo en Caja (Fecha)" =====
         function _efInicialLeer() {
-            try { const o = JSON.parse(localStorage.getItem('natanael_ef_inicial') || '{}'); return { usar: !!o.usar, monto: Number(o.monto) || 0 }; } catch (e) { return { usar: false, monto: 0 }; }
+            try { let r = null; try { r = NDB.getItem('natanael_ef_inicial'); } catch (e) {} if (r == null) r = localStorage.getItem('natanael_ef_inicial'); const o = JSON.parse(r || '{}'); return { usar: !!o.usar, monto: Number(o.monto) || 0 }; } catch (e) { return { usar: false, monto: 0 }; }
         }
         window._efInicialMonto = function () { const o = _efInicialLeer(); return o.usar ? o.monto : 0; };
         function _efInicialPintarUI() {
@@ -16847,7 +16850,9 @@ if (indicator) indicator.classList.remove('hidden');
             let monto = parseFloat(String(inp ? inp.value : '').replace(',', '.')) || 0;
             let usar = chk ? chk.checked : false;
             if (soloGuardar && monto > 0 && chk && !chk.checked) { chk.checked = true; usar = true; }   // al escribir un monto se activa solo
-            try { localStorage.setItem('natanael_ef_inicial', JSON.stringify({ usar: usar, monto: monto })); } catch (e) {}
+            const _sIni = JSON.stringify({ usar: usar, monto: monto });
+            try { NDB.setItem('natanael_ef_inicial', _sIni); } catch (e) {}
+            try { localStorage.setItem('natanael_ef_inicial', _sIni); } catch (e) {}
             clearTimeout(window._efInicialT);
             window._efInicialT = setTimeout(() => { try { renderEfectivo(); } catch (e) {} }, soloGuardar ? 500 : 0);
         };
@@ -30894,11 +30899,13 @@ function filtrarGeneroEgr(query) {
         // Lista de proveedores para "Proveedor (Tarjeta)" en Nuevo Ingreso/Egreso.
         // (antes fallaba: usaba una variable 'fromCompras' que no existía, y la lista nunca aparecía)
         const _KEY_PROV_TARJ = 'natanael_prov_tarjeta_usados';
-        function _provTarjetaUsados() { try { const a = JSON.parse(localStorage.getItem(_KEY_PROV_TARJ) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+        function _provTarjetaUsados() { try { let r = null; try { r = NDB.getItem(_KEY_PROV_TARJ); } catch (e) {} if (r == null) r = localStorage.getItem(_KEY_PROV_TARJ); const a = JSON.parse(r || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
         function _provTarjetaRecordar(nombre) {
             const n = String(nombre || '').trim().toUpperCase(); if (!n) return;
             const a = _provTarjetaUsados().filter(x => x !== n); a.unshift(n);
-            try { localStorage.setItem(_KEY_PROV_TARJ, JSON.stringify(a.slice(0, 80))); } catch (e) {}
+            const _sPT = JSON.stringify(a.slice(0, 80));
+            try { NDB.setItem(_KEY_PROV_TARJ, _sPT); } catch (e) {}
+            try { localStorage.setItem(_KEY_PROV_TARJ, _sPT); } catch (e) {}
         }
         window._provTarjetaRecordar = _provTarjetaRecordar;
         function filtrarProveedoresIngEgr(query) {
@@ -47708,8 +47715,8 @@ window.spToggleColumnas = function () {
   var DAY = 86400000;
   var LS = 'natanael_panel_compacto';
   var st = { compTab: 'todos', topTab: 'unidad', topOrden: 'importe', deuTab: 'monto', abiertos: { deudores: true } };
-  try { var g = JSON.parse(localStorage.getItem(LS) || '{}'); for (var k in g) st[k] = g[k]; } catch(e) {}
-  function guardar(){ try { localStorage.setItem(LS, JSON.stringify(st)); } catch(e) {} }
+  try { var _r = null; try { _r = window.NDB && NDB.getItem(LS); } catch(e) {} if (_r == null) _r = localStorage.getItem(LS); var g = JSON.parse(_r || '{}'); for (var k in g) st[k] = g[k]; } catch(e) {}
+  function guardar(){ var s = JSON.stringify(st); try { if (window.NDB) NDB.setItem(LS, s); } catch(e) {} try { localStorage.setItem(LS, s); } catch(e) {} }
   function esc(s){ return (window.Utils && Utils.escHtml) ? Utils.escHtml(String(s == null ? '' : s)) : String(s == null ? '' : s); }
   function fm(n){ return (window.Utils && Utils.fmt) ? Utils.fmt(Math.round(Number(n) || 0)) : String(Math.round(Number(n) || 0)); }
   function up(s){ return String(s == null ? '' : s).trim().toUpperCase(); }
@@ -48043,8 +48050,14 @@ window.spToggleColumnas = function () {
   function fm(n){ n = Number(n) || 0; return (window.Utils && Utils.fmt) ? Utils.fmt(Math.round(n * 100) / 100) : String(Math.round(n)); }
   function p2(n){ return String(n).padStart(2, '0'); }
   function hoyStr(){ var d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
-  function lsGet(k, def){ try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? def : v; } catch(e) { return def; } }
-  function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} }
+  // se guarda en NDB (la memoria que el programa de PC conserva al reiniciar); localStorage solo de respaldo
+  function lsGet(k, def){
+    var raw = null;
+    try { raw = (window.NDB && NDB.getItem(k)); } catch(e) {}
+    if (raw == null) { try { raw = localStorage.getItem(k); } catch(e) {} }
+    try { var v = JSON.parse(raw || 'null'); return v == null ? def : v; } catch(e) { return def; }
+  }
+  function lsSet(k, v){ var s = JSON.stringify(v); try { if (window.NDB) NDB.setItem(k, s); } catch(e) {} try { localStorage.setItem(k, s); } catch(e) {} }
 
   // ---- ventas por producto (últimos 7 días y hoy), recalculado solo si cambian las ventas ----
   var cache = { key: '', m: {} };
@@ -48178,7 +48191,7 @@ window.spToggleColumnas = function () {
     }
     var suf = x.peso ? ' g' : '';
     var cuanto = x.stock <= 0 ? '<b>Sin stock</b>' : 'Quedan <b>' + fm(x.stock) + suf + '</b>';
-    var alc = x.stock > 0 && x.dias != null ? (x.dias < 1 ? ' · alcanza para <b>menos de 1 día</b>' : ' · alcanza ~' + fm(Math.round(x.dias * 10) / 10) + ' días') : '';
+    var alc = x.stock > 0 && x.dias != null ? (x.dias < 1 ? ' · alcanza para <b>menos de 1 día</b>' : ' · alcanza para unos ' + fm(Math.round(x.dias * 10) / 10) + (Math.round(x.dias * 10) / 10 === 1 ? ' día' : ' días')) : '';
     return '<div class="as ' + x.nivel + '" data-i="' + i + '"><div class="ast">' + (x.stock <= 0 ? '🛑 Sin stock' : '⚠️ Se está acabando') + '<button class="asx" data-a="ok" title="Sacar">✕</button></div>' +
       '<div class="asr">' + img + '<div style="min-width:0"><div class="asn">' + esc(x.nombre) + '</div><div class="asd">' + cuanto + alc + '</div><div class="asd" style="color:#94a3b8">Hoy vendiste ' + fm(x.hoy) + suf + ' · en 7 días ' + fm(x.v7) + suf + '</div></div></div>' +
       '<div class="asb"><button data-a="ver" style="background:#f59e0b;color:#1a0d10">🛒 Ver</button><button data-a="sil" style="background:#334155;color:#e2e8f0">Silenciar 7 d</button><button data-a="ok" style="background:#10b981;color:#062016">Entendido</button></div></div>';
@@ -48331,16 +48344,18 @@ window.spToggleColumnas = function () {
   function up(s){ return String(s == null ? '' : s).trim().toUpperCase(); }
   function esc(s){ return (window.Utils && Utils.escHtml) ? Utils.escHtml(String(s == null ? '' : s)) : String(s == null ? '' : s); }
   function fm(n){ n = Number(n) || 0; return (window.Utils && Utils.fmt) ? Utils.fmt(Math.round(n * 100) / 100) : String(Math.round(n)); }
-  function leer(){ try { var a = JSON.parse(localStorage.getItem(K) || '[]'); return Array.isArray(a) ? a : []; } catch(e) { return []; } }
+  function kvGet(k){ var r = null; try { r = window.NDB && NDB.getItem(k); } catch(e) {} if (r == null) { try { r = localStorage.getItem(k); } catch(e) {} } return r; }
+  function kvSet(k, s){ try { if (window.NDB) NDB.setItem(k, s); } catch(e) {} try { localStorage.setItem(k, s); } catch(e) {} }
+  function leer(){ try { var a = JSON.parse(kvGet(K) || '[]'); return Array.isArray(a) ? a : []; } catch(e) { return []; } }
+  // Las notificaciones quedan hasta que tocás la ✕ (no se borran solas).
   function guardar(a){
-    var lim = Date.now() - DIAS_GUARDAR * 86400000;
-    a = a.filter(function(n){ return !n.descartada && (!n.leida || (n.ts || 0) > lim); }).slice(0, 300);
-    try { localStorage.setItem(K, JSON.stringify(a)); } catch(e) {}
+    a = a.filter(function(n){ return !n.descartada; }).slice(0, 300);
+    kvSet(K, JSON.stringify(a));
     return a;
   }
   var descartadas = {};
-  try { descartadas = JSON.parse(localStorage.getItem(K + '_desc') || '{}') || {}; } catch(e) {}
-  function guardarDesc(){ var lim = Date.now() - 60 * 86400000; Object.keys(descartadas).forEach(function(k){ if (descartadas[k] < lim) delete descartadas[k]; }); try { localStorage.setItem(K + '_desc', JSON.stringify(descartadas)); } catch(e) {} }
+  try { descartadas = JSON.parse(kvGet(K + '_desc') || '{}') || {}; } catch(e) {}
+  function guardarDesc(){ var lim = Date.now() - 60 * 86400000; Object.keys(descartadas).forEach(function(k){ if (descartadas[k] < lim) delete descartadas[k]; }); kvSet(K + '_desc', JSON.stringify(descartadas)); }
   function fmtF(iso){ return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : ''; }
   function entrada(x){
     var p = x.p || {};
@@ -48414,6 +48429,9 @@ window.spToggleColumnas = function () {
     '#notifPanel .npi:hover .npacts{display:flex}',
     '#notifPanel .npi:hover .npdot{display:none}',
     '#notifPanel .npacts button{border:none;border-radius:9px;padding:6px 8px;font-size:10px;font-weight:900;cursor:pointer}',
+    '#notifPanel .npdel{flex-shrink:0;width:28px;height:28px;border-radius:50%;border:none;background:#1e293b;color:#94a3b8;font-size:13px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center}',
+    '#notifPanel .npdel:hover{background:#7f1d1d;color:#fecaca}',
+    '#notifPanel .npacts{right:44px!important}',
     '#notifPanel .npv{padding:40px 16px;text-align:center;color:#64748b;font-size:12px;font-weight:800}',
     '@media (hover:none){#notifPanel .npacts{display:flex;position:static;transform:none;margin-left:4px}#notifPanel .npdot{display:none}}'
   ].join('\n');
@@ -48481,12 +48499,12 @@ window.spToggleColumnas = function () {
         '<div class="npx">' + esc(n.texto) + '</div>' +
         '<div class="npw">' + hace(n.ts) + (resuelto ? '<span class="npok">✓ ya no aplica' + (n.tipo === 'stock' ? ' (repuesto)' : '') + '</span>' : '') + '</div></div>' +
         (n.leida ? '' : '<span class="npdot"></span>') +
-        '<div class="npacts">' + (n.leida ? '' : '<button data-a="leida" title="Marcar como leída" style="background:#1e3a8a;color:#bfdbfe">✓</button>') +
-        '<button data-a="desc" title="Descartar" style="background:#334155;color:#e2e8f0">✕ Descartar</button></div></div>';
+        '<div class="npacts">' + (n.leida ? '' : '<button data-a="leida" title="Marcar como leída" style="background:#1e3a8a;color:#bfdbfe">✓</button>') + '</div>' +
+        '<button class="npdel" data-a="desc" title="Sacar esta notificación">✕</button></div>';
     }).join('');
     p.innerHTML = '<div class="nph"><span class="npt">Notificaciones</span><div class="npa">' +
       (nNo ? '<button data-a="todasleidas" title="Marcar todas como leídas">✓ Todas leídas</button>' : '') +
-      (a.some(function(n){ return n.leida; }) ? '<button data-a="descleidas" title="Descartar las que ya leíste">🗑 Borrar leídas</button>' : '') + '</div></div>' +
+'' + '</div></div>' +
       '<div class="nptabs"><button class="nptab' + (tabActual === 'todas' ? ' on' : '') + '" data-tab="todas">Todas (' + a.length + ')</button>' +
       '<button class="nptab' + (tabActual === 'noleidas' ? ' on' : '') + '" data-tab="noleidas">No leídas (' + nNo + ')</button></div>' +
       '<div class="npl">' + (items || '<div class="npv">🔔<br><br>' + (tabActual === 'noleidas' ? 'No tenés notificaciones sin leer' : 'No hay notificaciones') + '</div>') + '</div>';
