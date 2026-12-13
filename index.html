@@ -37825,15 +37825,26 @@ function verDetalleProveedor(tipo, id){
         // sirve para códigos de barras de productos. ZXing corre 100% en JS y funciona
         // en cualquier navegador, sea celular o PC.
         let _zxingReader = null;
+        let _zxingPromesa = null;
         function _cargarZXing() {
-            return new Promise((res) => {
+            if (window.ZXing) { _iniciarZXingReader(); return Promise.resolve(); }
+            if (_zxingPromesa) return _zxingPromesa;
+            return (_zxingPromesa = new Promise((res) => {
                 if (window.ZXing) { _iniciarZXingReader(); console.log('[ZXing] ya estaba cargado, reader listo:', !!_zxingReader); res(); return; }
                 const s = document.createElement('script');
-                s.src = 'https://unpkg.com/@zxing/library@latest';
+                // ⚡ versión fija: el navegador la guarda en caché (con "@latest" la volvía a pedir cada vez)
+                s.src = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js';
                 s.onload = () => { _iniciarZXingReader(); console.log('[ZXing] script cargado OK, reader listo:', !!_zxingReader); res(); };
-                s.onerror = (e) => { console.warn('[ZXing] FALLO al cargar el script desde unpkg', e); res(); };
+                s.onerror = (e) => {
+                    console.warn('[ZXing] no cargó la versión fija, probando unpkg', e);
+                    const s2 = document.createElement('script');
+                    s2.src = 'https://unpkg.com/@zxing/library@latest';
+                    s2.onload = () => { _iniciarZXingReader(); res(); };
+                    s2.onerror = () => res();
+                    document.head.appendChild(s2);
+                };
                 document.head.appendChild(s);
-            });
+            }));
         }
         function _iniciarZXingReader() {
             try {
@@ -38054,7 +38065,13 @@ function verDetalleProveedor(tipo, id){
                 return Promise.race([p, timeout]);
             };
 
-            try {
+            // ⚡ Si la cámara se usó hace poco, sigue "caliente": se reutiliza al instante
+            const _cal = window._scanStreamCaliente;
+            if (_cal && _cal.getVideoTracks().some(t => t.readyState === 'live')) {
+                clearTimeout(window._scanApagarTimer);
+                window._scanStreamCaliente = null;
+                _scanStream = _cal;
+            } else try {
                 _scanStream = await pedirCamara({
                     video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
                     audio: false
@@ -38096,7 +38113,7 @@ function verDetalleProveedor(tipo, id){
 
             // Si no hay BarcodeDetector nativo, cargar jsQR
             if (!_scanDetector) {
-                await _cargarJsQR();
+                _cargarJsQR();   // ⚡ sin esperar: jsQR solo lee QR, no hace falta para arrancar
             }
             // ZXing se carga siempre en paralelo: es el que de verdad lee códigos
             // de barras de productos en PC, donde BarcodeDetector suele no andar.
@@ -38299,10 +38316,29 @@ function verDetalleProveedor(tipo, id){
             procesarCodigo(codigo);
         }
 
+        window._scanApagarCamara = function () {
+            clearTimeout(window._scanApagarTimer);
+            const s = window._scanStreamCaliente; window._scanStreamCaliente = null;
+            if (s) { try { s.getTracks().forEach(t => t.stop()); } catch(e) {} }
+        };
+        // si la app pasa a segundo plano, la cámara se apaga ya
+        document.addEventListener('visibilitychange', () => { if (document.hidden && !_scanActivo) window._scanApagarCamara(); });
+        // ⚡ precargar ZXing en segundo plano (así el primer SCAN no espera la descarga)
+        setTimeout(() => { try { _cargarZXing(); } catch(e) {} }, 15000);
+
         function _pararScan() {
             _scanActivo = false;
             if (_scanRafId) { cancelAnimationFrame(_scanRafId); _scanRafId = null; }
-            if (_scanStream) { _scanStream.getTracks().forEach(t => t.stop()); _scanStream = null; }
+            if (_scanStream) {
+                // ⚡ No se apaga enseguida: queda 60 s lista para el próximo SCAN (abre al instante).
+                const s = _scanStream; _scanStream = null;
+                try { if (_scanTorchEncendida) s.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: false }] }); } catch(e) {}
+                try { const v = document.getElementById('scanVideo'); if (v) v.srcObject = null; } catch(e) {}
+                if (window._scanStreamCaliente && window._scanStreamCaliente !== s) { try { window._scanStreamCaliente.getTracks().forEach(t => t.stop()); } catch(e) {} }
+                window._scanStreamCaliente = s;
+                clearTimeout(window._scanApagarTimer);
+                window._scanApagarTimer = setTimeout(window._scanApagarCamara, 60000);
+            }
             _scanTorchDisponible = false;
             _scanTorchEncendida = false;
             const btn = document.getElementById('scanTorchBtn');
