@@ -5671,6 +5671,7 @@ Agregar
                 <div class="flex flex-col gap-1"><label class="text-[10px] font-black text-emerald-500 uppercase">Categoria</label><input type="text" id="pCategoria"></div>
                 <div class="flex flex-col gap-1"><label class="text-[10px] font-black text-emerald-500 uppercase">Departamento</label><input type="text" id="pDepto"></div>
                 <div class="flex flex-col gap-1"><label class="text-[10px] font-black text-emerald-500 uppercase">Proveedor</label><input type="text" id="pProveedor"></div>
+                <div class="flex flex-col gap-1"><label class="text-[10px] font-black text-emerald-500 uppercase">Estante</label><input type="text" id="pEstante" placeholder="Ej: A3, Heladera..."></div>
                 <div class="flex flex-col gap-1"><label class="text-[10px] font-black text-emerald-500 uppercase">Tipo de Venta</label>
                     <select id="pTipoVenta">
                         <option value="">- Seleccionar -</option>
@@ -5695,7 +5696,7 @@ Agregar
                 <!-- SECCI───────────────────────────────────────────────N: Stock -->
                 <div class="md:col-span-3 text-[9px] font-black text-emerald-500 uppercase tracking-widest border-b border-slate-700 pb-1 mt-2">Stock</div>
                 <div class="flex flex-col gap-1"><label class="text-[10px] font-black text-emerald-500 uppercase">Cantidad</label><input type="number" id="pCantidad" step="0.01"></div>
-                <div class="flex flex-col gap-1"><label class="text-[10px] font-black text-emerald-500 uppercase">Stock Actual *</label><input type="number" id="pStock" required=""></div>
+                <div class="flex flex-col gap-1"><label class="text-[10px] font-black text-emerald-500 uppercase">Stock Actual *</label><input type="number" id="pStock" step="any" required="" title="Si lo cambiás, se guarda como un conteo de stock (STOCK FISICO) con la fecha y hora de ahora"></div>
                 <div class="flex flex-col gap-1"><label class="text-[10px] font-black text-emerald-500 uppercase">Stock Seguro</label><input type="number" id="pStockSeguro"></div>
                 <div class="flex flex-col gap-1"><label class="text-[10px] font-black text-emerald-500 uppercase">Cant. Minima Cat.</label><input type="number" id="pMinimo"></div>
                 <div class="flex flex-col gap-1"><label class="text-[10px] font-black text-emerald-500 uppercase">Stock Comienzo</label><input type="number" id="pStockInicio"></div>
@@ -8121,8 +8122,8 @@ _sheetEgresosNegocio.forEach(e => {
                 }
             }
         }
-        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbweP1FV0eh7PnnMpyJv-u32Y9OcJ5HfFSAwu0iRG9YlQwpEIE228C_zSJsTLwRQeOVN/exec';
-        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbweP1FV0eh7PnnMpyJv-u32Y9OcJ5HfFSAwu0iRG9YlQwpEIE228C_zSJsTLwRQeOVN/exec';
+        const SHEETS_URL  = 'https://script.google.com/macros/s/AKfycbw6E57QOmJ67eu6vbS5xMH1FF9KBmbtf5R-YQN3_l5D0DfZ98gdGTrucJOnuPIABSc/exec';
+        const SHEETS_URL2 = 'https://script.google.com/macros/s/AKfycbw6E57QOmJ67eu6vbS5xMH1FF9KBmbtf5R-YQN3_l5D0DfZ98gdGTrucJOnuPIABSc/exec';
         // ↗↗ COLA DE ENV?OS PENDIENTES ↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗↗
         // Cuando no hay internet, los POSTs se guardan en NDB.
         // Al recuperar conexión se reenvían automáticamente.
@@ -8249,6 +8250,48 @@ _sheetEgresosNegocio.forEach(e => {
             } catch(e) {}
         }
 
+        // Después de guardar un producto con códigos de barras: muestra un cartel FIJO si no quedaron en el Sheet
+        window._chequearCodigosSheet = function (payload, d) {
+            let p; try { p = JSON.parse(payload); } catch (e) { return; }
+            if (String(p.tipo || '').toLowerCase() !== 'producto') return;
+            const quiero = String(p.codigos || p.codigo || '').replace(/^'+/, '').trim();
+            if (!quiero) return;
+            const nombre = p.nombre || '';
+            let titulo = '', cuerpo = '';
+            if (!d || !d.ok) {
+                titulo = 'Los códigos NO se guardaron en el Sheet';
+                cuerpo = 'El script respondió con error: ' + Utils.escHtml(String((d && d.error) || 'sin respuesta'));
+            } else if (d.codVer !== 3) {
+                titulo = 'El Apps Script publicado es una versión VIEJA';
+                cuerpo = 'Por eso los códigos no se escriben bien. Abrí Apps Script, pegá el <b>Codigo_corregido.gs</b> nuevo completo, guardá y hacé <b>Implementar → Administrar implementaciones → ✏️ → Versión: Nueva versión → Implementar</b>. Después volvé a guardar el producto.';
+            } else {
+                const v = (d.codVerif || [])[0];
+                if (!v) {
+                    titulo = 'El Sheet no tiene columna CODIGOS';
+                    cuerpo = 'En la hoja PRODUCTOS no encontré una columna con el encabezado exacto <b>CODIGOS</b>. Revisá que se llame así (sin tilde ni espacios extra).';
+                } else if (!v.ok) {
+                    titulo = 'Los códigos NO quedaron en el Sheet';
+                    cuerpo = 'Se mandó: <b>' + Utils.escHtml(quiero) + '</b><br>La celda (fila ' + v.fila + ', columna ' + v.col + ') quedó: <b>' + Utils.escHtml(v.leido || '(vacía)') + '</b>' +
+                        (v.formula ? '<br>⚠️ Esa celda tiene una FÓRMULA (' + Utils.escHtml(v.formula) + '): la fórmula pisa lo que se escribe. Borrala.' : '') +
+                        '<br>Forma de escritura: ' + Utils.escHtml(v.modo) +
+                        '<br><br>Probable causa: la columna CODIGOS de la tabla tiene un tipo (Número / Desplegable). Hacé click en el encabezado CODIGOS → <b>Editar tipo de columna → Texto</b>' + ' (o si no es tabla: Formato → Número → Texto sin formato).';
+                } else return; // quedó bien
+            }
+            window._avisoFijoSheet(titulo, cuerpo, nombre);
+        };
+        window._avisoFijoSheet = function (titulo, cuerpo, nombre, fondo, borde) {
+            const id = fondo ? 'sheetAvisoFijo' : 'codAvisoFijo';
+            let box = document.getElementById(id);
+            if (!box) {
+                box = document.createElement('div'); box.id = id;
+                box.style.cssText = 'position:fixed;left:50%;top:' + (fondo ? '200' : '70') + 'px;transform:translateX(-50%);z-index:100000;max-width:min(520px,94vw);background:' + (fondo || '#450a0a') + ';border:2px solid ' + (borde || '#ef4444') + ';border-radius:14px;padding:14px 16px;color:#fee2e2;font-size:13px;line-height:1.45;box-shadow:0 10px 40px rgba(0,0,0,.6)';
+                document.body.appendChild(box);
+            }
+            box.innerHTML = '<div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><div style="font-weight:900;font-size:14px;color:#fff">⚠️ ' + titulo + '</div>' +
+                '<button onclick="this.parentNode.parentNode.remove()" style="background:rgba(0,0,0,.35);border:none;color:#fff;border-radius:50%;width:26px;height:26px;font-weight:900;cursor:pointer;flex-shrink:0">✕</button></div>' +
+                (nombre ? '<div style="margin-top:4px;font-size:11px;opacity:.8">Producto: ' + Utils.escHtml(nombre) + '</div>' : '') + '<div style="margin-top:8px">' + cuerpo + '</div>';
+        };
+
         function fetchSheets(options) {
             if (!options || options.method !== 'POST') {
                 return fetch(SHEETS_URL2).catch(()=>{});
@@ -8351,6 +8394,11 @@ _sheetEgresosNegocio.forEach(e => {
                         /*dbg*/0&&console.log('[Sheet] POST ? respuesta:', txt.substring(0, 200));
                         try {
                             const d = JSON.parse(txt);
+                            try { if (window._chequearCodigosSheet) window._chequearCodigosSheet(payload, d); } catch (eCC) {}
+                            try { if (d && d.ok && Array.isArray(d.extrasFaltan) && d.extrasFaltan.length && window._avisoFijoSheet) {
+                                let _pn = ''; try { _pn = JSON.parse(payload).nombre || ''; } catch (e) {}
+                                window._avisoFijoSheet('Hay datos que el Sheet no tiene dónde guardar', 'En la hoja PRODUCTOS no existe la columna: <b>' + d.extrasFaltan.map(x => Utils.escHtml(x)).join(', ') + '</b>.<br>Si querés guardarlo, creá esa columna (con ese nombre exacto) y volvé a guardar el producto. Lo demás se guardó bien.', _pn, '#78350f', '#f59e0b');
+                            } } catch (eEx) {}
                             if (d.ok) {
                                 const _codMal = d.codigos && /^error|sin columna/i.test(String(d.codigos));
                                 if (Array.isArray(d.filas) && d.libro) {
@@ -9631,6 +9679,9 @@ if (Array.isArray(data.inventario) && data.inventario.length > 0) {
             codigos:          (window._limpiarCodigosSheet ? window._limpiarCodigosSheet(row['CODIGOS']) : String(row['CODIGOS'] || '').trim()),
             vencimiento:      window._vencDeFila(row),
             fechaVencimiento: window._vencDeFila(row),
+            stockSeguro:      (row['STOCK SEGURO'] != null && row['STOCK SEGURO'] !== '') ? parseFloat(row['STOCK SEGURO']) : (local ? local.stockSeguro : undefined),
+            stockCorrecto:    (row['STOCK CORRECTO'] != null && row['STOCK CORRECTO'] !== '') ? parseFloat(row['STOCK CORRECTO']) : (local ? local.stockCorrecto : undefined),
+            fechaCantidad:    (row['FECHA CANTIDAD'] != null && row['FECHA CANTIDAD'] !== '') ? String(row['FECHA CANTIDAD']) : (local ? local.fechaCantidad : undefined),
             stockMin:         parseFloat(row['STOCK MINIMO X CATEGORIA'] || 0) || 0,
             minimo:           parseFloat(row['STOCK MINIMO X CATEGORIA'] || 0) || 0,
             stockFisico:      (_sfRaw !== undefined && _sfRaw !== '' && _sfRaw !== null) ? parseFloat(_sfRaw) : null,
@@ -23273,6 +23324,23 @@ function _buscarProdPorCodigo(codigoRaw) {
         function val(id) { return document.getElementById(id).value; }
         function numVal(id) { const v = parseFloat(val(id)); return isNaN(v) ? null : v; }
 
+        // "dd/mm/yyyy hh:mm[:ss]" o ISO -> "YYYY-MM-DDTHH:mm" (para inputs datetime-local)
+        window._aDtLocal = function (v) {
+            const s = String(v == null ? '' : v).trim(); if (!s) return '';
+            const pad = n => String(n).padStart(2, '0');
+            let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T](\d{1,2}):(\d{2}))?/);
+            if (m) return m[3] + '-' + pad(m[2]) + '-' + pad(m[1]) + 'T' + pad(m[4] || 0) + ':' + pad(m[5] || 0);
+            m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?/);
+            if (m) return m[1] + '-' + m[2] + '-' + m[3] + 'T' + pad(m[4] || 0) + ':' + pad(m[5] || 0);
+            const d = new Date(s); if (!isNaN(d)) return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+            return '';
+        };
+        window._pfLeerForm = function () {
+            const v = id => { const el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
+            return { stock: v('pStock'), cantidad: v('pCantidad'), stockSeguro: v('pStockSeguro'), stockInicio: v('pStockInicio'), fechaInicio: v('pFechaInicio'),
+                     stockVerif: v('pStockVerificado'), fechaVerif: v('pFechaVerif'), stockCorrecto: v('pStockCorrecto'), fechaCantidad: v('pFechaCantidad') };
+        };
+
         function abrirEditorProducto(index = -1) {
 cargarOpcionesProducto();
             document.getElementById('formProducto').reset();
@@ -23284,6 +23352,7 @@ cargarOpcionesProducto();
             document.getElementById('fotoPreviewImg').src = '';
             document.getElementById('fotoPreviewImg').classList.add('hidden');
             document.getElementById('fotoPreviewPlaceholder').classList.remove('hidden');
+            window._pfQuitarFoto = false; window._pfOrig = null;
             if (index !== -1) {
                 const p = _sheetProductos[index];
                 const setVal = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.value = v; };
@@ -23292,23 +23361,25 @@ cargarOpcionesProducto();
                 setVal('pCategoria',        p.categoria);
                 setVal('pDepto',            p.depto);
                 setVal('pProveedor',        p.proveedor);
+                setVal('pEstante',          p.estante || '');
                 setVal('pTipoVenta',        p.tipoVenta);
                 setVal('pCosto',            p.costo);
                 setVal('pVenta',            p.precio);
                 setVal('pCantidad',         p.cantidad);
-                setVal('pStock',            p.stock);
+                setVal('pStock',            _stockVisibleProducto(p));
                 setVal('pStockSeguro',      p.stockSeguro);
                 setVal('pMinimo',           p.minimo != null ? p.minimo : p.stockMin);
                 setVal('pStockInicio',      p.stockInicio);
-                setVal('pFechaInicio',      p.fechaInicio);
-                setVal('pStockVerificado',  p.stockVerificado);
-                setVal('pFechaVerif',       p.fechaVerif);
+                setVal('pFechaInicio',      window._aDtLocal(p.fechaStockInicio || p.fechaInicio || p['FECHA INICIAL']));
+                setVal('pStockVerificado',  p.stockFisico != null ? p.stockFisico : p.stockVerificado);
+                setVal('pFechaVerif',       window._aDtLocal(p.fechaStockFisico || p.fechaVerif));
                 setVal('pStockCorrecto',    p.stockCorrecto);
                 setVal('pFechaCantidad',    p.fechaCantidad);
                 // Cargar vencimiento desde Sheets como DD/MM/YYYY.
                 const _vencRaw = p.fechaVencimiento || p.vencimiento || '';
                 setVal('pVencimiento', fechaSheetToInputValue(_vencRaw, false));
                 actualizarGanancia();
+                window._pfOrig = window._pfLeerForm();
                 // Mostrar foto existente en preview
                 const imgEl = document.getElementById('fotoPreviewImg');
                 const placeholder = document.getElementById('fotoPreviewPlaceholder');
@@ -23352,6 +23423,7 @@ cargarOpcionesProducto();
         }
 
         function quitarFoto() {
+            window._pfQuitarFoto = true;
             document.getElementById('pFotoInput').value = '';
             document.getElementById('fotoPreviewImg').src = '';
             document.getElementById('fotoPreviewImg').classList.add('hidden');
@@ -23412,8 +23484,8 @@ cargarOpcionesProducto();
                     if (!imgEl.classList.contains('hidden') && imgEl.src && imgEl.src.includes('drive.google.com')) {
                         return imgEl.src;
                     }
-                    // Editando ? conservar foto existente del producto
-                    if (index !== '-1' && _sheetProductos[index]?.foto) {
+                    // Editando ? conservar foto existente del producto (salvo que haya tocado "Quitar foto")
+                    if (index !== '-1' && _sheetProductos[index]?.foto && !window._pfQuitarFoto) {
                         return _sheetProductos[index].foto;
                     }
                     return '';
@@ -23466,8 +23538,49 @@ cargarOpcionesProducto();
                 ganancia: ganancia,
                 codigos: data.codigos || data.codigo || '',
                 codigo:  data.codigos || data.codigo || '',
+                estante: val('pEstante').trim(),
                 // NO incluir foto en base64 ? hace la URL demasiado larga y Google la corta
                 stockComienzo: data.stockInicio
+            };
+            data.estante = prodPayload.estante;
+            if (index !== '-1' && _sheetProductos[index]) _sheetProductos[index].estante = prodPayload.estante;
+            if (window._pfQuitarFoto && !data.foto) { prodPayload.borrarImagen = true; prodPayload.imagen = ''; prodPayload.foto = ''; }
+
+            // Qué cambió en la parte de stock / auditoría (comparado con lo que se abrió)
+            const _o = window._pfOrig || {}, _n = window._pfLeerForm();
+            const _camb = k => index === '-1' ? _n[k] !== '' : _n[k] !== (_o[k] || '');
+            const _extras = {};
+            if (_camb('stockSeguro'))   _extras['STOCK SEGURO']   = _n.stockSeguro === '' ? '' : Number(_n.stockSeguro);
+            if (_camb('cantidad'))      _extras['CANTIDAD']       = _n.cantidad === '' ? '' : Number(_n.cantidad);
+            if (_camb('stockCorrecto')) _extras['STOCK CORRECTO'] = _n.stockCorrecto === '' ? '' : Number(_n.stockCorrecto);
+            if (_camb('fechaCantidad')) _extras['FECHA CANTIDAD'] = _n.fechaCantidad;
+            if (Object.keys(_extras).length) prodPayload.extras = _extras;
+            // Conteo de stock: "Stock Verificado" manda; si no, un cambio en "Stock Actual" se guarda como conteo de ahora
+            let _verif = null;
+            const _pad2 = x => String(x).padStart(2, '0'), _ah = new Date();
+            const _ahoraDt = _ah.getFullYear() + '-' + _pad2(_ah.getMonth() + 1) + '-' + _pad2(_ah.getDate()) + 'T' + _pad2(_ah.getHours()) + ':' + _pad2(_ah.getMinutes());
+            if ((_camb('stockVerif') || _camb('fechaVerif')) && _n.stockVerif !== '' && !isNaN(Number(_n.stockVerif))) _verif = { real: Number(_n.stockVerif), fecha: _n.fechaVerif || _ahoraDt };
+            else if (_camb('stock') && _n.stock !== '' && !isNaN(Number(_n.stock))) _verif = { real: Number(_n.stock), fecha: _ahoraDt };
+            let _inicial = null;
+            if ((_camb('stockInicio') || _camb('fechaInicio')) && _n.stockInicio !== '' && !isNaN(Number(_n.stockInicio))) {
+                const _fi = _n.fechaInicio ? new Date(_n.fechaInicio) : new Date();
+                _inicial = { val: Number(_n.stockInicio), fecha: _fmtFechaInicio(isNaN(_fi) ? new Date() : _fi) };
+            }
+            if (_verif) prodPayload.cantidad = _verif.real;
+            const _prodObj = index === '-1' ? data : _sheetProductos[index];
+            const _postStock = async () => {
+                if (_verif) {
+                    Object.assign(_prodObj, { stockVerificado: _verif.real, fechaVerif: _verif.fecha, stockFisico: _verif.real, fechaStockFisico: _verif.fecha,
+                        stockInicio: _verif.real, stockComienzo: _verif.real, fechaStockInicio: _verif.fecha });
+                    await fetchSheets({ method: 'POST', body: JSON.stringify(Object.assign({ tipo: 'verificar_stock', id: data.id, nombre: data.nombre,
+                        stockFisico: _verif.real, fechaStockFisico: _verif.fecha }, prodPayload.fechaVencimiento ? { fechaVencimiento: prodPayload.fechaVencimiento } : {})) });
+                }
+                if (_inicial) {
+                    await fetchSheets({ method: 'POST', body: JSON.stringify({ tipo: 'stock_inicial_mensual', id: data.id, nombre: data.nombre,
+                        stockInicialMensual: _inicial.val, fechaInicial: _inicial.fecha }) });
+                    Object.assign(_prodObj, { stockInicio: _inicial.val, fechaStockInicio: _inicial.fecha, 'STOCK INICIAL MENSUAL': _inicial.val, 'FECHA INICIAL': _inicial.fecha });
+                }
+                if (_verif || _inicial) { try { recalcularTodosLosStocks(); renderInventario(); } catch (e) {} }
             };
             const fotoOriginal = data.foto || '';
             if (fotoOriginal && fotoOriginal.startsWith('data:')) {
@@ -23476,7 +23589,7 @@ cargarOpcionesProducto();
                 subirFotoImgBB(fotoOriginal, function(urlImagen) {
                     prodPayload.foto   = urlImagen;
                     prodPayload.imagen = urlImagen;
-                    fetchSheets({ method: 'POST', body: JSON.stringify(prodPayload) });
+                    Promise.resolve(fetchSheets({ method: 'POST', body: JSON.stringify(prodPayload) })).then(_postStock, _postStock);
                     // Actualizar en memoria local también
                     const idx2 = _sheetProductos.findIndex(p => p.id == data.id);
                     if (idx2 !== -1) _sheetProductos[idx2].foto = urlImagen;
@@ -23485,9 +23598,9 @@ cargarOpcionesProducto();
                 // Ya es URL ? enviar directo
                 prodPayload.foto   = fotoOriginal;
                 prodPayload.imagen = fotoOriginal;
-                fetchSheets({ method: 'POST', body: JSON.stringify(prodPayload) });
+                Promise.resolve(fetchSheets({ method: 'POST', body: JSON.stringify(prodPayload) })).then(_postStock, _postStock);
             } else {
-                fetchSheets({ method: 'POST', body: JSON.stringify(prodPayload) });
+                Promise.resolve(fetchSheets({ method: 'POST', body: JSON.stringify(prodPayload) })).then(_postStock, _postStock);
             }
 
             cerrarEditorProducto();
@@ -42891,8 +43004,8 @@ setTimeout(function() {
             proveedor: p.proveedor || '', categoria: p.categoria || '', tipoVenta: p.tipoVenta || '', departamento: p.depto || '',
             vencimiento: venc(p.vencimiento || p.fechaVencimiento || ''), fechaVencimiento: venc(p.fechaVencimiento || p.vencimiento || ''),
             minimoCategoria: minimo(p), stock1: p.stock, cantidad: stock(p),
-            costo: costo, precioVenta: precio, ganancia: precio - costo,
-            codigos: p.codigos || p.codigo || '', codigo: p.codigos || p.codigo || ''
+            costo: costo, precioVenta: precio, ganancia: precio - costo
+            // sin códigos: este envío es de mínimos/precios y no debe pisar los códigos del Sheet
         };
         return fetchSheets({ method: 'POST', body: JSON.stringify(payload) });
     }
