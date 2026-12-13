@@ -48665,6 +48665,40 @@ window.spToggleColumnas = function () {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else setTimeout(iniciar, 0);
 })();
 </script>
+
+<script id="copiaViejaScript">
+/* Si el programa de PC abrió la COPIA GUARDADA (natanaelpos.offline) pero hay internet,
+   avisa con una barra verde para pasar a la versión actualizada de GitHub. */
+(function(){
+  var URL_ONLINE = 'https://evictorhugo4-bit.github.io/Natanael-POS/';
+  if (location.hostname !== 'natanaelpos.offline') return;
+  var mostrado = false;
+  function pendientes(){ try { var r = (window.NDB && NDB.getItem('natanael_cola_pendientes_v1')) || localStorage.getItem('natanael_cola_pendientes_v1'); var a = JSON.parse(r || '[]'); return Array.isArray(a) ? a.length : 0; } catch(e){ return 0; } }
+  function barra(){
+    var b = document.getElementById('copiaViejaBar');
+    if (!b) {
+      b = document.createElement('div'); b.id = 'copiaViejaBar';
+      b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#16a34a;color:#fff;font:900 14px system-ui,sans-serif;text-align:center;padding:10px 12px;cursor:pointer;box-shadow:0 4px 20px rgba(0,0,0,.5)';
+      b.onclick = function(){
+        var n = pendientes();
+        if (n > 0) { b.textContent = '⏳ Hay ' + n + ' registro(s) esperando enviarse al Sheet. Esperá unos segundos y tocá de nuevo.'; return; }
+        b.textContent = 'Cargando versión actualizada...';
+        location.href = URL_ONLINE + '?v=' + Date.now();
+      };
+      document.body.appendChild(b);
+    }
+    b.textContent = '✔ HAY INTERNET — estás usando una copia vieja guardada. TOCÁ ACÁ para cargar la versión actualizada (terminá antes la venta que estés haciendo)';
+  }
+  function probar(){
+    if (mostrado) return;
+    fetch(URL_ONLINE + '?v=' + Date.now(), { method: 'HEAD', mode: 'no-cors', cache: 'no-store' })
+      .then(function(){ mostrado = true; barra(); })
+      .catch(function(){ /* sigue sin internet: se reintenta */ });
+  }
+  setTimeout(probar, 3000);
+  setInterval(probar, 30000);
+})();
+</script>
 </body>
 </html>
 
