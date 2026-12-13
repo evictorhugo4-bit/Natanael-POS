@@ -48424,9 +48424,14 @@ window.spToggleColumnas = function () {
     var b = bell(); if (!b) return;
     a = a || leer();
     var n = a.filter(function(x){ return !x.leida; }).length;
+    var total = a.length;
     var s = b.querySelector('.nb');
-    s.textContent = n > 99 ? '99+' : String(n); s.style.display = n ? 'flex' : 'none';
-    b.title = n ? n + ' notificación' + (n === 1 ? '' : 'es') + ' sin leer' : 'Notificaciones';
+    // rojo = sin leer · gris azulado = ya leídas pero todavía guardadas (no descartadas)
+    var mostrar = n || total;
+    s.textContent = mostrar > 99 ? '99+' : String(mostrar);
+    s.style.display = mostrar ? 'flex' : 'none';
+    s.style.background = n ? '#ef4444' : '#475569';
+    b.title = n ? n + ' notificación' + (n === 1 ? '' : 'es') + ' sin leer' : (total ? total + ' notificación' + (total === 1 ? '' : 'es') + ' guardada' + (total === 1 ? '' : 's') + ' (ya leída' + (total === 1 ? '' : 's') + ')' : 'Notificaciones');
   }
 
   // ---- panel ----
