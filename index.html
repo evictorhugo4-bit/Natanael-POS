@@ -22647,6 +22647,7 @@ const _INV_COLS = [
 ];
 
 window._invColFil = window._invColFil || {};
+(function(){ try { const s = document.createElement('style'); s.textContent = '.inv-th input[type=number]::-webkit-outer-spin-button,.inv-th input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}'; document.head.appendChild(s); } catch(e) {} })();
 let _invColFilTimer = null;
 
 function invColFiltro(k, valor) {
@@ -22729,8 +22730,19 @@ function _invFiltroHtml(c) {
                 `style="background:${activo ? '#10b981' : '#0b1220'};color:${activo ? '#000' : '#94a3b8'};border:1px solid ${activo ? '#10b981' : '#334155'};` +
                 `border-radius:6px;font-size:11px;line-height:1;padding:3px 7px;cursor:pointer;font-weight:900;">${simbolo}</button>`;
         };
+        // rango: "de" … "a" (ej. stock de 1 a 100). Vacío = sin límite.
+        const ri = (suf, ph, tip) => {
+            const v = f[c.k + suf];
+            const act = v !== undefined && v !== null && String(v) !== '';
+            return `<input type="number" inputmode="decimal" value="${e(v)}" placeholder="${ph}" title="${tip}" ` +
+                `oninput="invColFiltro('${c.k}${suf}',this.value);this.style.borderColor=this.value!==''?'#f59e0b':'#334155';this.style.color=this.value!==''?'#fde68a':'#e2e8f0'" ` +
+                `style="${inp}width:46px;text-align:right;-moz-appearance:textfield;${act ? 'border-color:#f59e0b;color:#fde68a;' : ''}">`;
+        };
+        const unidad = c.k === 'margen' ? ' (%)' : (c.k === 'stock' || c.k === 'minimo' ? '' : ' ($)');
         return `<div style="display:flex;gap:4px;margin-top:4px;justify-content:flex-end;">` +
-            tri(1, '▲', 'De menor a mayor') + tri(-1, '▼', 'De mayor a menor') + `</div>`;
+            tri(1, '▲', 'De menor a mayor') + tri(-1, '▼', 'De mayor a menor') + `</div>` +
+            `<div style="display:flex;gap:3px;margin-top:4px;justify-content:flex-end;align-items:center;">` +
+            ri('_min', 'de', 'Desde' + unidad + ' (incluido)') + `<span style="font-size:9px;color:#64748b;font-weight:900;">a</span>` + ri('_max', 'hasta', 'Hasta' + unidad + ' (incluido)') + `</div>`;
     }
     if (c.k === 'scan') {
         const v = f.scan || '';
