@@ -48151,7 +48151,7 @@ window.spToggleColumnas = function () {
    menos de 2 días de venta, o es menos de la mitad de lo vendido HOY.
    Aparece en cartel solo si HOY se vendió (para no llenar de avisos viejos);
    todos se ven en el Panel → Comprar → pestaña ⚡.
-   También avisa VENCIMIENTOS (vencidos o que vencen en 15 días, con stock).
+   También avisa VENCIMIENTOS (vencidos o que vencen en 2 días o menos, con stock).
    Los carteles quedan hasta que los cerrás, aunque reinicies la app.
    ============================================================ */
 (function(){
@@ -48245,7 +48245,7 @@ window.spToggleColumnas = function () {
     try {
       if (!('Notification' in window) || Notification.permission !== 'granted') return;
       if (x.tipo === 'venc') { new Notification((x.dias < 0 ? '☠️ Vencido: ' : '📅 Vence pronto: ') + x.nombre, { body: 'Fecha: ' + x.fecha.split('-').reverse().join('/') + ' · stock ' + fm(x.stock), tag: 'venc-' + x.clave }); return; }
-      new Notification('⚠️ Se está acabando: ' + x.nombre, { body: (x.stock <= 0 ? 'Sin stock' : 'Quedan ' + fm(x.stock) + (x.peso ? ' g' : '')) + ' · hoy vendiste ' + fm(x.hoy) + (x.peso ? ' g' : ''), tag: 'stock-' + up(x.nombre) });
+      new Notification((x.tipo === 'venc' ? (x.dias < 0 ? '☠️ Vencido: ' : '📅 Por vencer: ') : x.stock <= 0 ? '🛑 Sin stock: ' : '⚠️ Llegó al mínimo: ') + x.nombre, { body: (x.stock <= 0 ? 'Sin stock' : 'Quedan ' + fm(x.stock) + (x.peso ? ' g' : '')) + ' · hoy vendiste ' + fm(x.hoy) + (x.peso ? ' g' : ''), tag: 'stock-' + up(x.nombre) });
     } catch(e) {}
   }
 
@@ -48283,7 +48283,7 @@ window.spToggleColumnas = function () {
   }
   // ===== carteles (stock que se acaba + vencimientos) =====
   // Quedan en pantalla hasta que los cerrás, aunque cierres y vuelvas a abrir la app.
-  var K_VENC_CERRADOS = 'natanael_venc_cerrados', DIAS_VENC = 15;
+  var K_VENC_CERRADOS = 'natanael_venc_cerrados', DIAS_VENC = 2;
   var cola = [], expandido = false;
   function foto(p){
     var raw = String(p.foto || p.imagen || '').trim(); if (!raw) return '';
@@ -48303,9 +48303,9 @@ window.spToggleColumnas = function () {
         '<div class="asb"><button data-a="ver" style="background:#a78bfa;color:#1e1036">✏️ Cambiar fecha</button><button data-a="ok" style="background:#10b981;color:#062016">Listo, lo saco</button></div></div>';
     }
     var suf = x.peso ? ' g' : '';
-    var cuanto = x.stock <= 0 ? '<b>Sin stock</b>' : 'Quedan <b>' + fm(x.stock) + suf + '</b>';
+    var cuanto = x.stock <= 0 ? '<b>Sin stock</b>' : 'Quedan <b>' + fm(x.stock) + suf + '</b>' + (x.minimo ? ' · mínimo ' + fm(x.minimo) + suf : '');
     var alc = x.stock > 0 && x.dias != null ? (x.dias < 1 ? ' · alcanza para <b>menos de 1 día</b>' : ' · alcanza para unos ' + fm(Math.round(x.dias * 10) / 10) + (Math.round(x.dias * 10) / 10 === 1 ? ' día' : ' días')) : '';
-    return '<div class="as ' + x.nivel + '" data-i="' + i + '"><div class="ast">' + (x.stock <= 0 ? '🛑 Sin stock' : '⚠️ Se está acabando') + '<button class="asx" data-a="ok" title="Sacar">✕</button></div>' +
+    return '<div class="as ' + x.nivel + '" data-i="' + i + '"><div class="ast">' + (x.stock <= 0 ? '🛑 Sin stock' : '⚠️ Llegó al stock mínimo') + '<button class="asx" data-a="ok" title="Sacar">✕</button></div>' +
       '<div class="asr">' + img + '<div style="min-width:0"><div class="asn">' + esc(x.nombre) + '</div><div class="asd">' + cuanto + alc + '</div><div class="asd" style="color:#94a3b8">Hoy vendiste ' + fm(x.hoy) + suf + ' · en 7 días ' + fm(x.v7) + suf + '</div></div></div>' +
       '<div class="asb"><button data-a="ver" style="background:#f59e0b;color:#1a0d10">🛒 Ver</button><button data-a="sil" style="background:#334155;color:#e2e8f0">Silenciar 7 d</button><button data-a="ok" style="background:#10b981;color:#062016">Entendido</button></div></div>';
   }
@@ -48324,7 +48324,8 @@ window.spToggleColumnas = function () {
     if (x.tipo === 'venc') {
       var vc = lsGet(K_VENC_CERRADOS, {}); vc[x.clave] = Date.now(); lsSet(K_VENC_CERRADOS, vc);
     } else {
-      var av = lsGet(K_AVISADOS, {}); if (av.fecha === hoyStr() && av.k) { av.k[x.clave] = { t: (av.k[x.clave] && av.k[x.clave].t) || Date.now(), cerrado: 1 }; lsSet(K_AVISADOS, av); }
+      var av = lsGet(K_AVISADOS, {}); if (!av.k || av.v !== 2) av = { v: 2, k: {} };
+      av.k[x.clave] = { t: (av.k[x.clave] && av.k[x.clave].t) || Date.now(), cerrado: 1 }; lsSet(K_AVISADOS, av);
     }
   }
   function clic(e){
@@ -48355,7 +48356,7 @@ window.spToggleColumnas = function () {
     } catch(e) {}
   }
 
-  // ---- vencimientos: vencidos o que vencen en los próximos 15 días (con stock) ----
+  // ---- vencimientos: vencidos o que vencen en 2 días o menos (con stock) ----
   function vencimientos(){
     var out = [], vistos = {};
     var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
@@ -48368,7 +48369,7 @@ window.spToggleColumnas = function () {
       if (dias > DIAS_VENC) return;
       var stock = 0; try { stock = _stockVisibleProducto(p); } catch(e) { stock = Number(p.stock) || 0; }
       if (!(stock > 0)) return;
-      var nivel = dias < 0 ? 'vencido' : dias <= 3 ? 'ya' : 'pronto';
+      var nivel = dias < 0 ? 'vencido' : 'ya';
       var clave = up(p.nombre) + '|' + iso + '|' + nivel;
       if (vistos[clave]) return; vistos[clave] = 1;
       out.push({ tipo: 'venc', p: p, nombre: p.nombre, fecha: iso, dias: dias, stock: stock, clave: clave,
@@ -48380,18 +48381,62 @@ window.spToggleColumnas = function () {
   }
   window._vencimientosCalc = vencimientos;
 
+  // ---- AVISOS DE STOCK: solo cuando un producto QUEDA SIN STOCK o LLEGA AL MÍNIMO ----
+  // Se avisa en el momento en que cambia (ok → mínimo, ok → sin stock, mínimo → sin stock).
+  // Si repone por encima del mínimo, se "rearma" para avisar la próxima vez.
+  var K_ESTADO = 'natanael_stock_estado';
+  function alertasStock(){
+    var vm = {}; try { vm = ventasPorProducto(); } catch(e) {}
+    var sil = lsGet(K_SILENCIO, {}), ahora = Date.now();
+    var est = lsGet(K_ESTADO, null), sembrar = !est; est = est || {};
+    var out = [], vistos = {}, cambio = false;
+    var orden = { ok: 0, min: 1, sin: 2 };
+    ((typeof _sheetProductos !== "undefined" && _sheetProductos) || window._sheetProductos || []).forEach(function(p){
+      var n = up(p.nombre); if (!n || vistos[n]) return; vistos[n] = 1;
+      var stock = 0; try { stock = _stockVisibleProducto(p); } catch(e) { stock = Number(p.stock) || 0; }
+      var minimo = Number(p.minimo != null ? p.minimo : p.stockMin) || 0;
+      var nivel = stock <= 0 ? 'sin' : (minimo > 0 && stock <= minimo) ? 'min' : 'ok';
+      var prev = est[n];
+      if (!prev) {                       // producto visto por primera vez: se anota sin avisar
+        est[n] = { nivel: nivel, ep: 0 }; cambio = true;
+        if (nivel === 'ok' || sembrar) return;
+        return;
+      }
+      if (nivel === 'ok') { if (prev.nivel !== 'ok') { est[n] = { nivel: 'ok', ep: 0 }; cambio = true; } return; }
+      if (orden[nivel] > orden[prev.nivel]) { est[n] = { nivel: nivel, ep: ahora }; cambio = true; prev = est[n]; }
+      else if (nivel !== prev.nivel) { est[n] = { nivel: nivel, ep: prev.ep }; cambio = true; prev = est[n]; }   // sin → mínimo (repuso un poco): sigue el mismo aviso
+      if (!prev.ep) return;              // estaba así desde antes de empezar a vigilar
+      var v = vm[n] || { v7: 0, hoy: 0 };
+      var prom = Math.max(v.v7 / 7, v.hoy);
+      out.push({
+        p: p, nombre: p.nombre, stock: stock, minimo: minimo, v7: v.v7, hoy: v.hoy, prom: prom,
+        dias: prom > 0 ? stock / prom : null, nivel: nivel,
+        clave: n + '|' + nivel + '|' + prev.ep,
+        peso: (typeof esTipoVenta === 'function') && esTipoVenta(p.tipoVenta || p.formaVenta || ''),
+        silenciado: !!(sil[n] && sil[n] > ahora)
+      });
+    });
+    if (cambio) lsSet(K_ESTADO, est);
+    window._stockAlertas = out;
+    return out;
+  }
+  window._stockAlertasCalc = alertasStock;
+
   // ---- revisar ----
   var _primera = true;
   function revisar(){
     var lista = [], vl = [];
-    try { lista = criticos(); } catch(e) {}
+    try { criticos(); } catch(e) {}          // lista "se acaba" para la tarjeta Comprar (⚡), sin avisos
+    try { lista = alertasStock(); } catch(e) {}
     try { vl = vencimientos(); } catch(e) {}
-    var av = lsGet(K_AVISADOS, {}); if (av.fecha !== hoyStr()) av = { fecha: hoyStr(), k: {} };
+    var av = lsGet(K_AVISADOS, {}); if (!av.k || av.v !== 2) av = { v: 2, k: {} };
     var nuevos = [], vigentes = {};
-    // stock: un aviso por producto y nivel por día; queda hasta que lo cerrás (o hasta que repongas)
+    // stock: un aviso cada vez que queda sin stock o llega al mínimo; el cartel queda hasta "Entendido"
+    var claves = {}; lista.forEach(function(x){ claves[x.clave] = 1; });
+    Object.keys(av.k).forEach(function(k){ if (!claves[k]) delete av.k[k]; });
     lista.forEach(function(x){
-      if (x.silenciado || !(x.hoy > 0)) return;
-      x.tipo = 'stock'; x.clave = up(x.nombre) + '|' + x.nivel;
+      if (x.silenciado) return;
+      x.tipo = 'stock';
       var reg = av.k[x.clave];
       if (reg && reg.cerrado) return;
       vigentes[x.clave] = x;
@@ -48475,12 +48520,12 @@ window.spToggleColumnas = function () {
     var foto = String(p.foto || p.imagen || '').trim();
     var e = { id: x.clave, tipo: x.tipo, nombre: x.nombre, foto: foto, idProd: String(p.id || p.IDPRODUCTOS || ''), categoria: p.categoria || '', peso: !!x.peso };
     if (x.tipo === 'venc') {
-      e.titulo = x.dias < 0 ? 'está VENCIDO' : x.dias === 0 ? 'vence HOY' : 'vence pronto';
+      e.titulo = x.dias < 0 ? 'está VENCIDO' : x.dias === 0 ? 'vence HOY' : x.dias === 1 ? 'vence MAÑANA' : 'vence en ' + x.dias + ' días';
       e.texto = (x.dias < 0 ? 'Venció el ' : 'Vence el ') + fmtF(x.fecha) + ' · stock ' + fm(x.stock) + (x.peso ? ' g' : '');
       e.ico = x.dias < 0 ? '☠️' : x.dias === 0 ? '⏰' : '📅'; e.color = x.dias <= 0 ? '#f87171' : '#a78bfa';
     } else {
-      e.titulo = x.stock <= 0 ? 'se quedó SIN STOCK' : 'se está acabando';
-      e.texto = (x.stock <= 0 ? 'Sin stock' : 'Quedan ' + fm(x.stock) + (x.peso ? ' g' : '')) + ' · hoy vendiste ' + fm(x.hoy) + (x.peso ? ' g' : '');
+      e.titulo = x.stock <= 0 ? 'se quedó SIN STOCK' : 'llegó al STOCK MÍNIMO';
+      e.texto = (x.stock <= 0 ? 'Sin stock' : 'Quedan ' + fm(x.stock) + (x.peso ? ' g' : '') + (x.minimo ? ' · mínimo ' + fm(x.minimo) + (x.peso ? ' g' : '') : ''));
       e.ico = x.stock <= 0 ? '🛑' : '⚠️'; e.color = x.stock <= 0 ? '#f87171' : '#fbbf24';
     }
     return e;
@@ -48488,18 +48533,28 @@ window.spToggleColumnas = function () {
 
   // ---- llamado desde los avisos: agrega lo nuevo y anota qué sigue vigente ----
   var _vigentes = {};
+  // Una sola vez: borrar avisos viejos de "se está acabando" y "vence pronto" (más de 2 días)
+  try {
+    if (!kvGet('natanael_notif_criterio2')) {
+      var _a0 = leer(), _a1 = _a0.filter(function(n){ var id = String(n.id || ''); return !/\|poco$/.test(id) && !/\|pronto$/.test(id); });
+      if (_a1.length !== _a0.length) guardar(_a1);
+      kvSet('natanael_notif_criterio2', '1');
+    }
+  } catch(e) {}
   window._notifSync = function(vigentes, criticos, vencs){
     var a = leer(), idx = {}; a.forEach(function(n, i){ idx[n.id] = i; });
     _vigentes = {};
-    (criticos || []).forEach(function(x){ _vigentes[up(x.nombre) + '|' + x.nivel] = 1; });
+    (criticos || []).forEach(function(x){ _vigentes[x.clave || (up(x.nombre) + '|' + x.nivel)] = 1; });
     (vencs || []).forEach(function(x){ _vigentes[x.clave] = 1; });
-    var cambio = false;
+    var cambio = false, nuevas = [];
     (vigentes || []).forEach(function(x){
       if (!x || !x.clave || descartadas[x.clave]) return;
       var e = entrada(x);
-      if (idx[x.clave] === undefined) { e.ts = Date.now(); e.leida = false; a.unshift(e); cambio = true; }
-      else { var v = a[idx[x.clave]]; ['titulo', 'texto', 'ico', 'color', 'foto'].forEach(function(k){ if (v[k] !== e[k]) { v[k] = e[k]; cambio = true; } }); }
+      if (idx[x.clave] === undefined) { e.ts = Date.now(); e.leida = false; nuevas.push(e); idx[x.clave] = -1; cambio = true; }
+      else if (idx[x.clave] >= 0) { var v = a[idx[x.clave]]; ['titulo', 'texto', 'ico', 'color', 'foto'].forEach(function(k){ if (v[k] !== e[k]) { v[k] = e[k]; cambio = true; } }); }
     });
+    // las nuevas se agregan arriba DESPUÉS de actualizar (antes se corrían las posiciones y un aviso tomaba el texto de otro)
+    if (nuevas.length) a = nuevas.reverse().concat(a);
     if (cambio) a = guardar(a);
     pintarBadge(a); if (abierto) pintarPanel();
   };
