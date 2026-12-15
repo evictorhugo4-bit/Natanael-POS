@@ -47459,6 +47459,12 @@ window.spToggleColumnas = function () {
   function presuResSet(o) { var s = JSON.stringify(o); try { if (window.NDB) NDB.setItem(K_PRESU_RES, s); } catch (e) { } try { localStorage.setItem(K_PRESU_RES, s); } catch (e) { } }
   window._presuToggle = function (id) { var o = presuResGet(); id = String(id); if (o[id]) delete o[id]; else o[id] = 1; presuResSet(o); render(); };
   function presuNum(v) { var n = parseFloat(v); return isFinite(n) ? n : 0; }
+  var K_PRESU_EF = 'natanael_presu_efectivo';
+  function presuEfGet() { try { var r = (window.NDB && NDB.getItem(K_PRESU_EF)) || localStorage.getItem(K_PRESU_EF); var o = JSON.parse(r || '{}'); return { manual: !!(o && o.manual), monto: presuNum(o && o.monto) }; } catch (e) { return { manual: false, monto: 0 }; } }
+  function presuEfSet(o) { var s = JSON.stringify(o); try { if (window.NDB) NDB.setItem(K_PRESU_EF, s); } catch (e) { } try { localStorage.setItem(K_PRESU_EF, s); } catch (e) { } }
+  window._presuEfModo = function () { var o = presuEfGet(); o.manual = !o.manual; if (o.manual && !o.monto) o.monto = Math.max(0, Math.round(presuCaja())); presuEfSet(o); render();
+    if (o.manual) setTimeout(function () { var i = document.getElementById('presuEfInput'); if (i) { i.focus(); i.select(); } }, 50); };
+  window._presuEfMonto = function (v) { var o = presuEfGet(); o.manual = true; o.monto = presuNum(String(v).replace(/\./g, '').replace(',', '.')); presuEfSet(o); render(); };
   function presuCaja() { try { var d = (typeof obtenerDetalleCaja === 'function') ? obtenerDetalleCaja() : null; return d ? presuNum(d.total) : 0; } catch (e) { return 0; } }
   function presuDeudores() {
     var cls = arr(typeof clientesDB !== 'undefined' ? clientesDB : window.clientesDB), mapa = window._deudaMapClientes, out = [];
@@ -47483,7 +47489,8 @@ window.spToggleColumnas = function () {
   }
   function presuIdSheet(r, fn) { try { if (typeof fn === 'function') { var x = fn(r); if (x) return String(x).trim(); } } catch (e) { } return String(r.idSheet || r.id || '').trim(); }
   function presuDatos() {
-    var D = { caja: presuCaja(), deu: [], ingP: [], egrP: [], prov: [], tarjeta: 0 };
+    var EF = presuEfGet(), cajaApp = presuCaja();
+    var D = { cajaApp: cajaApp, efManual: EF.manual, caja: EF.manual ? EF.monto : cajaApp, deu: [], ingP: [], egrP: [], prov: [], tarjeta: 0 };
     var res = presuResGet();
     D.deu = presuDeudores().map(function (x) { var k = (x.c.id != null && String(x.c.id).trim()) ? String(x.c.id).trim() : 'N:' + up(x.c.nombre); return { id: k, nombre: x.c.nombre, foto: x.c.imagen || x.c.foto || '', d: x.d, reserva: !!res[k] }; });
     var esCliente = {}; arr(typeof clientesDB !== 'undefined' ? clientesDB : []).forEach(function (c) { esCliente[up(c.nombre)] = 1; if (c.idSheet || c.id) esCliente['ID:' + String(c.idSheet || c.id)] = 1; });
@@ -47530,7 +47537,7 @@ window.spToggleColumnas = function () {
   }
   function presuFirma() {
     var t = 0; try { var m = window._deudaMapClientes; if (m instanceof Map) m.forEach(function (v) { t += presuNum(v); }); } catch (e) { }
-    return Math.round(presuCaja()) + '|' + Math.round(t) + '|' + JSON.stringify(presuResGet()).length + '|' + (window.NDB ? String(NDB.getItem(K_PRESU_RES) || '') : '');
+    return Math.round(presuCaja()) + '|' + JSON.stringify(presuEfGet()) + '|' + Math.round(t) + '|' + JSON.stringify(presuResGet()).length + '|' + (window.NDB ? String(NDB.getItem(K_PRESU_RES) || '') : '');
   }
   function rPresupuesto() {
     var D = presuDatos();
@@ -47550,7 +47557,19 @@ window.spToggleColumnas = function () {
     var HEAD = function (cols) { return '<thead><tr>' + cols.map(function (c) { return '<th style="padding:7px 8px;text-align:' + c[1] + ';font-size:9px;font-weight:900;color:#94a3b8;text-transform:uppercase;border-bottom:1px solid #334155;white-space:nowrap;">' + c[0] + '</th>'; }).join('') + '</tr></thead>'; };
     // ---- INGRESOS ----
     var n = 0, CI = { caja: '#34d399', deu: '#4ade80', ing: '#22d3ee', res: '#fbbf24' };
-    var fCaja = fila(++n, 'Efectivo en caja', 'Lo que tenés hoy según la app', null, m$(D.caja), CI.caja, td('', 'right') + td('', 'center'), 'abrirDetalleCajaModal&&abrirDetalleCajaModal()');
+    var swEf = '<button type="button" onclick="event.stopPropagation();window._presuEfModo()" title="Tocá para cambiar" style="display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:99px;cursor:pointer;font-size:9px;font-weight:900;text-transform:uppercase;border:1px solid ' + (D.efManual ? '#60a5fa' : CI.caja) + ';background:' + (D.efManual ? '#60a5fa' : CI.caja) + '22;color:' + (D.efManual ? '#60a5fa' : CI.caja) + ';">' +
+      '<span style="width:26px;height:14px;border-radius:99px;background:' + (D.efManual ? '#1e3a8a' : '#14532d') + ';position:relative;display:inline-block;"><span style="position:absolute;top:2px;' + (D.efManual ? 'left:14px' : 'left:2px') + ';width:10px;height:10px;border-radius:50%;background:' + (D.efManual ? '#60a5fa' : CI.caja) + ';"></span></span>' +
+      (D.efManual ? 'Manual' : 'App') + '</button>';
+    var conceptoEf = D.efManual
+      ? '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;" onclick="event.stopPropagation()"><span style="font-size:11px;font-weight:900;color:#fff;">$</span>' +
+        '<input id="presuEfInput" type="text" inputmode="decimal" value="' + nf(D.caja) + '" onchange="window._presuEfMonto(this.value)" onkeydown="if(event.key===\'Enter\')this.blur()" ' +
+        'style="width:130px;padding:5px 8px;border-radius:8px;border:1px solid #60a5fa;background:#0b1220;color:#fff;font-weight:900;font-family:monospace;font-size:12px;"></div>' +
+        '<div style="font-size:8.5px;font-weight:800;color:#64748b;text-transform:uppercase;margin-top:3px;">Monto que pusiste vos · la app calcula ' + m$(D.cajaApp) + '</div>'
+      : '';
+    var fCaja = '<tr style="background:' + CI.caja + '0d;' + (D.efManual ? '' : 'cursor:pointer;') + '"' + (D.efManual ? '' : ' onclick="abrirDetalleCajaModal&&abrirDetalleCajaModal()"') + '>' +
+      td('<span style="color:#64748b;font-size:10px;">' + (++n) + '</span>', 'center') +
+      td('<div style="font-weight:900;text-transform:uppercase;">Efectivo en caja</div>' + (D.efManual ? conceptoEf : '<div style="font-size:8.5px;font-weight:800;color:#64748b;text-transform:uppercase;">Lo que tenés hoy según la app</div>')) +
+      td('', 'center') + td(m$(D.caja), 'right', 'font-family:monospace;color:' + (D.efManual ? '#60a5fa' : CI.caja) + ';') + td('', 'right') + td(swEf, 'center') + '</tr>';
     var fDeu = D.deu.map(function (x) {
       var sw = '<button type="button" onclick="event.stopPropagation();window._presuToggle(\'' + esc(x.id).replace(/'/g, '') + '\')" title="Tocá para cambiar" style="display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:99px;cursor:pointer;font-size:9px;font-weight:900;text-transform:uppercase;border:1px solid ' + (x.reserva ? CI.res : CI.deu) + ';background:' + (x.reserva ? CI.res : CI.deu) + '22;color:' + (x.reserva ? CI.res : CI.deu) + ';">' +
         '<span style="width:26px;height:14px;border-radius:99px;background:' + (x.reserva ? '#78350f' : '#14532d') + ';position:relative;display:inline-block;"><span style="position:absolute;top:2px;' + (x.reserva ? 'left:14px' : 'left:2px') + ';width:10px;height:10px;border-radius:50%;background:' + (x.reserva ? CI.res : CI.deu) + ';"></span></span>' +
