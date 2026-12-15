@@ -46720,7 +46720,8 @@ window.spToggleColumnas = function () {
     { k: 'comparar',  ico: '⚖️', t: 'Comparar',      on: 'bg-sky-500' },
     { k: 'deudas',    ico: '💳', t: 'Cobrar / Pagar', on: 'bg-orange-500' },
     { k: 'horarios',  ico: '🕒', t: 'Horarios',      on: 'bg-cyan-500' },
-    { k: 'resultado', ico: '🧮', t: 'Resultado',     on: 'bg-amber-500' }
+    { k: 'resultado', ico: '🧮', t: 'Resultado',     on: 'bg-amber-500' },
+    { k: 'presu',     ico: '📒', t: 'Presupuesto',   on: 'bg-emerald-500' }
   ];
   var BTN_OFF = 'px-5 py-2 rounded-xl font-black text-xs uppercase btn-action bg-slate-700 text-slate-300 hover:bg-slate-600';
   var BTN_ON = function (c) { return 'px-5 py-2 rounded-xl font-black text-xs uppercase btn-action ' + c + ' text-black'; };
@@ -46807,7 +46808,8 @@ window.spToggleColumnas = function () {
     try {
       var L = function (a) { return (a && a.length) || 0; };
       var uv = arr(_sheetVentas)[L(_sheetVentas) - 1];
-      return [L(_sheetVentas), L(historial), L(_sheetCompras), L(_sheetEgresosNegocio), L(_sheetEgresos), L(_pagoVentasSheet), L(_sheetPagoCompras), L(_sheetPagoIngNeg), L(_sheetIngresosNegocio), L(clientesDB), L(_sheetProductos), uv ? uv.id : ''].join('|');
+      var _ps = ''; if (ST.tab === 'presu') { try { _ps = presuFirma(); } catch (e2) { } }
+      return [_ps, L(_sheetVentas), L(historial), L(_sheetCompras), L(_sheetEgresosNegocio), L(_sheetEgresos), L(_pagoVentasSheet), L(_sheetPagoCompras), L(_sheetPagoIngNeg), L(_sheetIngresosNegocio), L(clientesDB), L(_sheetProductos), uv ? uv.id : ''].join('|');
     } catch (e) { return String(Date.now()); }
   }
   function prodMap() { var m = {}; arr(_sheetProductos).forEach(function (p) { m[up(p.nombre)] = p; }); return m; }
@@ -47449,8 +47451,143 @@ window.spToggleColumnas = function () {
         '<div style="font-size:10px;font-weight:700;color:#94a3b8;margin-bottom:10px;line-height:1.4;">' + CFG.nota + '</div>' + flujo + det, '#22d3ee');
   }
 
+  // ============================================================
+  // 9) PRESUPUESTO: todo lo que tenés / te deben / vas a cobrar  vs  todo lo que vas a pagar
+  // ============================================================
+  var K_PRESU_RES = 'natanael_presu_reserva';
+  function presuResGet() { try { var r = (window.NDB && NDB.getItem(K_PRESU_RES)) || localStorage.getItem(K_PRESU_RES); var o = JSON.parse(r || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+  function presuResSet(o) { var s = JSON.stringify(o); try { if (window.NDB) NDB.setItem(K_PRESU_RES, s); } catch (e) { } try { localStorage.setItem(K_PRESU_RES, s); } catch (e) { } }
+  window._presuToggle = function (id) { var o = presuResGet(); id = String(id); if (o[id]) delete o[id]; else o[id] = 1; presuResSet(o); render(); };
+  function presuNum(v) { var n = parseFloat(v); return isFinite(n) ? n : 0; }
+  function presuCaja() { try { var d = (typeof obtenerDetalleCaja === 'function') ? obtenerDetalleCaja() : null; return d ? presuNum(d.total) : 0; } catch (e) { return 0; } }
+  function presuDeudores() {
+    var cls = arr(typeof clientesDB !== 'undefined' ? clientesDB : window.clientesDB), mapa = window._deudaMapClientes, out = [];
+    if (mapa instanceof Map && mapa.size) {
+      cls.forEach(function (c) { var d = presuNum(mapa.get(c.id)); if (d > 0.5) out.push({ c: c, d: d }); });
+    } else {
+      // respaldo: misma cuenta que "Cobrar / Pagar"
+      var porNom = {}; cls.forEach(function (c) { porNom[up(c.nombre)] = c; });
+      try { deudaClientes().forEach(function (x) { var c = porNom[up(x.nombre)]; if (c && x.deuda > 0.5) out.push({ c: c, d: x.deuda }); }); } catch (e) { }
+    }
+    return out.sort(function (a, b) { return b.d - a.d; });
+  }
+  function presuSaldoReg(r, pagos, idRef) {
+    var est = up(r.estado);
+    if (est === 'FINALIZADO' || est === 'PAGADO' || est === 'FINALIZADA') return 0;
+    var total = presuNum(r.total), ef = presuNum(r.efectivo), cr = presuNum(r.credito);
+    var base = cr > 0 ? cr : Math.max(0, total - ef);
+    return Math.max(0, base - (pagos[idRef] || 0));
+  }
+  function presuSumarPagos(lista, campos) {
+    var m = {}; lista.forEach(function (p) { var id = ''; for (var i = 0; i < campos.length && !id; i++) id = String(p[campos[i]] || '').trim(); if (id) m[id] = (m[id] || 0) + presuNum(p.MONTO != null ? p.MONTO : p.monto); }); return m;
+  }
+  function presuIdSheet(r, fn) { try { if (typeof fn === 'function') { var x = fn(r); if (x) return String(x).trim(); } } catch (e) { } return String(r.idSheet || r.id || '').trim(); }
+  function presuDatos() {
+    var D = { caja: presuCaja(), deu: [], ingP: [], egrP: [], prov: [], tarjeta: 0 };
+    var res = presuResGet();
+    D.deu = presuDeudores().map(function (x) { var k = (x.c.id != null && String(x.c.id).trim()) ? String(x.c.id).trim() : 'N:' + up(x.c.nombre); return { id: k, nombre: x.c.nombre, foto: x.c.imagen || x.c.foto || '', d: x.d, reserva: !!res[k] }; });
+    var esCliente = {}; arr(typeof clientesDB !== 'undefined' ? clientesDB : []).forEach(function (c) { esCliente[up(c.nombre)] = 1; if (c.idSheet || c.id) esCliente['ID:' + String(c.idSheet || c.id)] = 1; });
+    var EXCL = ['LEO', 'SILVIA', 'HUGO'];
+    var excluirNeg = function (r) { var n = up(r.cliente || r.proveedor); return EXCL.indexOf(n) !== -1 && String(r.subcategoria || r.SUBCATEGORIA || '').trim(); };
+    // ingresos personales pendientes
+    var pIng = presuSumarPagos(arr(typeof _sheetPagoIngresos !== 'undefined' ? _sheetPagoIngresos : window._sheetPagoIngresos), ['IDINGRESOS', 'idIngreso']);
+    arr(typeof _sheetIngresos !== 'undefined' ? _sheetIngresos : window._sheetIngresos).forEach(function (r) {
+      var s = presuSaldoReg(r, pIng, presuIdSheet(r, typeof _getIdSheet === 'function' ? _getIdSheet : null));
+      if (s > 0.5) D.ingP.push({ n: r.proveedor || r.concepto || 'Ingreso', sub: [r.concepto && r.proveedor ? r.concepto : '', 'Ingreso'].filter(Boolean).join(' · '), f: fechaDe(r), v: s, ir: 'ingresos' });
+    });
+    // ingresos negocio pendientes (los préstamos a clientes ya están en la deuda del cliente)
+    var pIN = presuSumarPagos(arr(typeof _sheetPagoIngNeg !== 'undefined' ? _sheetPagoIngNeg : []).concat(arr(typeof _pagoIngNegSheet !== 'undefined' ? _pagoIngNegSheet : [])), ['IDINGRESOSNEGOCIO', 'idIngresoNeg']);
+    arr(typeof _sheetIngresosNegocio !== 'undefined' ? _sheetIngresosNegocio : []).forEach(function (r) {
+      if (excluirNeg(r)) return;
+      if (esCliente[up(r.cliente)] || (r.idCliente && esCliente['ID:' + String(r.idCliente).trim()])) return;
+      var s = presuSaldoReg(r, pIN, presuIdSheet(r, typeof _getIdSheetNN === 'function' ? _getIdSheetNN : null));
+      if (s > 0.5) D.ingP.push({ n: r.cliente || r.proveedor || 'Ingreso negocio', sub: 'Ingreso negocio', f: fechaDe(r), v: s, ir: 'ingresosNegocio' });
+    });
+    // egresos personales pendientes (los de TARJETA van en la fila Tarjeta)
+    var pEg = presuSumarPagos(arr(typeof _sheetPagoEgresos !== 'undefined' ? _sheetPagoEgresos : []), ['IDEGRESOS', 'idEgreso', 'ID_GASTOS', 'Id_Gastos']);
+    arr(typeof _sheetEgresos !== 'undefined' ? _sheetEgresos : window._sheetEgresos).forEach(function (r) {
+      if (up(r.formaPago) === 'TARJETA') return;
+      var s = presuSaldoReg(r, pEg, String(r.idSheet || r.id || r.IDEGRESOS || r.ID_GASTOS || '').trim());
+      if (s > 0.5) D.egrP.push({ n: r.proveedor || r.concepto || 'Egreso', sub: [r.concepto && r.proveedor ? r.concepto : '', 'Egreso'].filter(Boolean).join(' · '), f: fechaDe(r), v: s, ir: 'egresos' });
+    });
+    // egresos negocio pendientes
+    var pEN = presuSumarPagos(arr(typeof _sheetPagoEgrNeg !== 'undefined' ? _sheetPagoEgrNeg : []).concat(arr(typeof _pagoEgrNegSheet !== 'undefined' ? _pagoEgrNegSheet : [])), ['IDEGRESOSNEGOCIO', 'idEgresoNeg']);
+    arr(typeof _sheetEgresosNegocio !== 'undefined' ? _sheetEgresosNegocio : []).forEach(function (r) {
+      if (excluirNeg(r)) return;
+      var s = presuSaldoReg(r, pEN, presuIdSheet(r, typeof _getIdSheetEN === 'function' ? _getIdSheetEN : null));
+      if (s > 0.5) D.egrP.push({ n: r.cliente || r.proveedor || 'Egreso negocio', sub: 'Egreso negocio', f: fechaDe(r), v: s, ir: 'egresosNegocio' });
+    });
+    // compras pendientes por proveedor + tarjeta (misma cuenta que "Cobrar / Pagar")
+    try { var pg = deudaPagar(); D.prov = pg.provs.map(function (x) { return { n: x.nombre, f: x.vieja, v: x.deuda }; }); D.tarjeta = pg.tarjeta || 0; D.tarjVieja = pg.tarjVieja; } catch (e) { }
+    var srt = function (a, b) { return (a.f ? a.f.getTime() : 0) - (b.f ? b.f.getTime() : 0); };
+    D.ingP.sort(srt); D.egrP.sort(srt);
+    var s = function (l) { return l.reduce(function (t, x) { return t + x.v; }, 0); };
+    D.tDeu = D.deu.filter(function (x) { return !x.reserva; }).reduce(function (t, x) { return t + x.d; }, 0);
+    D.tRes = D.deu.filter(function (x) { return x.reserva; }).reduce(function (t, x) { return t + x.d; }, 0);
+    D.tIngP = s(D.ingP); D.tEgrP = s(D.egrP); D.tProv = s(D.prov) + D.tarjeta;
+    D.ING = D.caja + D.tDeu + D.tIngP; D.EGR = D.tEgrP + D.tProv; D.SALDO = D.ING - D.EGR;
+    return D;
+  }
+  function presuFirma() {
+    var t = 0; try { var m = window._deudaMapClientes; if (m instanceof Map) m.forEach(function (v) { t += presuNum(v); }); } catch (e) { }
+    return Math.round(presuCaja()) + '|' + Math.round(t) + '|' + JSON.stringify(presuResGet()).length + '|' + (window.NDB ? String(NDB.getItem(K_PRESU_RES) || '') : '');
+  }
+  function rPresupuesto() {
+    var D = presuDatos();
+    var sec = function (ico, nombre, col, total, filas, cols) {
+      return '<tr><td colspan="' + cols + '" style="padding:10px 8px 6px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-left:4px solid ' + col + ';padding-left:8px;">' +
+        '<span style="font-size:10px;font-weight:900;color:' + col + ';text-transform:uppercase;letter-spacing:.05em;">' + ico + ' ' + nombre + '</span>' +
+        '<span style="font-size:11px;font-weight:900;color:' + col + ';font-family:monospace;">' + m$(total) + '</span></div></td></tr>' + (filas || '<tr><td colspan="' + cols + '" style="padding:6px 8px 10px 20px;font-size:9px;font-weight:800;color:#64748b;text-transform:uppercase;">Nada pendiente</td></tr>');
+    };
+    var td = function (x, al, extra) { return '<td style="padding:6px 8px;text-align:' + (al || 'left') + ';font-size:11px;font-weight:800;color:#e2e8f0;border-bottom:1px solid #1e293b;white-space:nowrap;' + (extra || '') + '">' + x + '</td>'; };
+    var fila = function (n, concepto, sub, f, valor, col, extraCols, onclick) {
+      return '<tr style="background:' + col + '0d;' + (onclick ? 'cursor:pointer;' : '') + '"' + (onclick ? ' onclick="' + onclick + '"' : '') + '>' +
+        td('<span style="color:#64748b;font-size:10px;">' + n + '</span>', 'center') +
+        td('<div style="font-weight:900;text-transform:uppercase;max-width:220px;overflow:hidden;text-overflow:ellipsis;">' + esc(concepto) + '</div>' + (sub ? '<div style="font-size:8.5px;font-weight:800;color:#64748b;text-transform:uppercase;">' + esc(sub) + '</div>' : '')) +
+        td('<span style="color:#94a3b8;font-size:10px;">' + (f ? fmtD(f) : '') + '</span>', 'center') +
+        td(valor, 'right', 'font-family:monospace;color:' + col + ';') + (extraCols || '') + '</tr>';
+    };
+    var HEAD = function (cols) { return '<thead><tr>' + cols.map(function (c) { return '<th style="padding:7px 8px;text-align:' + c[1] + ';font-size:9px;font-weight:900;color:#94a3b8;text-transform:uppercase;border-bottom:1px solid #334155;white-space:nowrap;">' + c[0] + '</th>'; }).join('') + '</tr></thead>'; };
+    // ---- INGRESOS ----
+    var n = 0, CI = { caja: '#34d399', deu: '#4ade80', ing: '#22d3ee', res: '#fbbf24' };
+    var fCaja = fila(++n, 'Efectivo en caja', 'Lo que tenés hoy según la app', null, m$(D.caja), CI.caja, td('', 'right') + td('', 'center'), 'abrirDetalleCajaModal&&abrirDetalleCajaModal()');
+    var fDeu = D.deu.map(function (x) {
+      var sw = '<button type="button" onclick="event.stopPropagation();window._presuToggle(\'' + esc(x.id).replace(/'/g, '') + '\')" title="Tocá para cambiar" style="display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:99px;cursor:pointer;font-size:9px;font-weight:900;text-transform:uppercase;border:1px solid ' + (x.reserva ? CI.res : CI.deu) + ';background:' + (x.reserva ? CI.res : CI.deu) + '22;color:' + (x.reserva ? CI.res : CI.deu) + ';">' +
+        '<span style="width:26px;height:14px;border-radius:99px;background:' + (x.reserva ? '#78350f' : '#14532d') + ';position:relative;display:inline-block;"><span style="position:absolute;top:2px;' + (x.reserva ? 'left:14px' : 'left:2px') + ';width:10px;height:10px;border-radius:50%;background:' + (x.reserva ? CI.res : CI.deu) + ';"></span></span>' +
+        (x.reserva ? 'Reserva' : 'Ingreso') + '</button>';
+      var idJs = esc(x.id).replace(/'/g, '');
+      return fila(++n, x.nombre, '', null, x.reserva ? '<span style="color:#475569;">$0</span>' : m$(x.d), x.reserva ? CI.res : CI.deu,
+        td(x.reserva ? '<span style="color:' + CI.res + ';font-family:monospace;">' + m$(x.d) + '</span>' : '<span style="color:#475569;font-family:monospace;">$0</span>', 'right') + td(sw, 'center'),
+        "typeof abrirModalCliente==='function'&&abrirModalCliente('" + idJs + "')");
+    }).join('');
+    var fIng = D.ingP.map(function (x) { return fila(++n, x.n, x.sub, x.f, m$(x.v), CI.ing, td('', 'right') + td('', 'center'), "cambiarVista('" + x.ir + "')"); }).join('');
+    var colsI = 6;
+    var tablaIng = '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">' + HEAD([['#', 'center'], ['Concepto', 'left'], ['Fecha', 'center'], ['Valor', 'right'], ['Reserva', 'right'], ['Cuenta como', 'center']]) + '<tbody>' +
+      sec('💵', 'Efectivo en caja', CI.caja, D.caja, fCaja, colsI) +
+      sec('👥', 'Deudores (' + D.deu.length + ')', CI.deu, D.tDeu, fDeu, colsI) +
+      sec('⏳', 'Ingresos pendientes', CI.ing, D.tIngP, fIng, colsI) +
+      '</tbody></table></div>';
+    // ---- EGRESOS ----
+    var m = 0, CE = { egr: '#22d3ee', prov: '#fb923c', tar: '#a78bfa' };
+    var fEgr = D.egrP.map(function (x) { return fila(++m, x.n, x.sub, x.f, m$(x.v), CE.egr, '', "cambiarVista('" + x.ir + "')"); }).join('');
+    var fProv = D.prov.map(function (x) { return fila(++m, x.n, 'Compras a crédito', x.f, m$(x.v), CE.prov, '', "cambiarVista('compras')"); }).join('') +
+      (D.tarjeta > 0.5 ? fila(++m, '💳 Tarjeta', 'Compras y gastos con tarjeta', D.tarjVieja, m$(D.tarjeta), CE.tar, '') : '');
+    var tablaEgr = '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">' + HEAD([['#', 'center'], ['Concepto', 'left'], ['Fecha', 'center'], ['Valor', 'right']]) + '<tbody>' +
+      sec('⏳', 'Egresos pendientes', CE.egr, D.tEgrP, fEgr, 4) +
+      sec('🛒', 'Compras pendientes', CE.prov, D.tProv, fProv, 4) +
+      '</tbody></table></div>';
+    var cs = D.SALDO >= 0 ? '#34d399' : '#fb923c';
+    var caja3 = function (t, v, c, sub) { return '<div style="padding:12px 14px;border-radius:14px;background:' + c + '14;border:2px solid ' + c + ';min-width:0;"><div style="font-size:10px;font-weight:900;color:' + c + ';text-transform:uppercase;letter-spacing:.06em;">' + t + '</div><div style="font-size:24px;font-weight:900;color:#fff;font-family:monospace;margin-top:2px;">' + m$(v) + '</div>' + (sub ? '<div style="font-size:9px;font-weight:800;color:#94a3b8;margin-top:2px;">' + sub + '</div>' : '') + '</div>'; };
+    return '<div style="font-size:9px;font-weight:700;color:#64748b;">Se arma solo con lo que hay en la app y se actualiza con cada venta, pago o compra. En cada deudor elegís si su deuda cuenta como <b style="color:' + CI.deu + '">Ingreso</b> o queda en <b style="color:' + CI.res + '">Reserva</b> (no suma).</div>' +
+      grid(caja3('Egresos', D.EGR, '#ef4444', 'Pendientes + compras') + caja3('Ingresos', D.ING, '#22c55e', 'Caja + deudores + pendientes') + caja3('Saldo', D.SALDO, cs, D.SALDO >= 0 ? 'Te alcanza' : 'Te falta') + caja3('Reserva', D.tRes, '#fbbf24', 'Deuda que no estás contando'), 170) +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px;align-items:start;">' +
+        card(title('🔻 Egresos · ' + m$(D.EGR), '#f87171', 'Lo que tenés que pagar') + tablaEgr, '#ef4444') +
+        card(title('🔺 Ingresos · ' + m$(D.ING), '#4ade80', 'Lo que tenés y lo que vas a cobrar') + tablaIng, '#22c55e') +
+      '</div>';
+  }
+
   // ---------- integración con las pestañas de Estadísticas ----------
-  var RENDER = { flujoTodo: rResumen, clientes: rClientes, rentab: rRentab, costos: rCostos, comparar: rComparar, deudas: rDeudas, horarios: rHorarios, resultado: rResultado };
+  var RENDER = { presu: rPresupuesto, flujoTodo: rResumen, clientes: rClientes, rentab: rRentab, costos: rCostos, comparar: rComparar, deudas: rDeudas, horarios: rHorarios, resultado: rResultado };
   function pane() {
     var p = document.getElementById('tabNuevas');
     if (!p) {
@@ -48721,6 +48858,91 @@ window.spToggleColumnas = function () {
 })();
 </script>
 
+
+<script id="comidasCasaErazoScript">
+/* ===== Comidas CASA ERAZO: a las 10:30, 14:00, 18:30 y 23:00 abre Nueva venta con el cliente CASA ERAZO ===== */
+(function () {
+  var COMIDAS = [
+    { k: 'desayuno', h: 10, m: 30, t: 'Desayuno', ico: '☕', col: '#f59e0b' },
+    { k: 'almuerzo', h: 14, m: 0,  t: 'Almuerzo', ico: '🍽️', col: '#22c55e' },
+    { k: 'merienda', h: 18, m: 30, t: 'Merienda', ico: '🧉', col: '#38bdf8' },
+    { k: 'cena',     h: 23, m: 0,  t: 'Cena',     ico: '🌙', col: '#a78bfa' }
+  ];
+  var K = 'natanael_comidas_ce', ultimaAccion = 0, abiertaAhora = null;
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function hoy(d) { d = d || new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function leer() { try { var r = (window.NDB && NDB.getItem(K)) || localStorage.getItem(K); var o = JSON.parse(r || 'null'); if (o && o.fecha === hoy() && Array.isArray(o.hechas)) return o; } catch (e) {} return { fecha: hoy(), hechas: [] }; }
+  function guardar(o) { var s = JSON.stringify(o); try { if (window.NDB) NDB.setItem(K, s); } catch (e) {} try { localStorage.setItem(K, s); } catch (e) {} }
+  // la comida que corresponde ahora: la última cuya hora ya pasó (hasta la siguiente)
+  function actual(ahora) {
+    ahora = ahora || new Date(); var mins = ahora.getHours() * 60 + ahora.getMinutes(), c = null;
+    COMIDAS.forEach(function (x) { if (mins >= x.h * 60 + x.m) c = x; });
+    return c;
+  }
+  function nombreCasaErazo() {
+    try { var c = (clientesDB || []).find(function (x) { return String(x.nombre || '').trim().toUpperCase() === 'CASA ERAZO'; }); if (c) return c.nombre; } catch (e) {}
+    return 'CASA ERAZO';
+  }
+  function ocupado() {
+    if (document.hidden) return true;
+    if (Date.now() - ultimaAccion < 5000) return true;   // esperar una pausa en el uso
+    if (document.getElementById('modalRutina') || document.getElementById('modalControlCaja')) return true;
+    var activos = document.querySelectorAll('.modal-overlay.modal-active');
+    for (var i = 0; i < activos.length; i++) {
+      if (activos[i].id !== 'modalVenta') return true;   // otro modal abierto
+      try { if (carrito && carrito.length) return true; } catch (e) {}   // venta en curso
+    }
+    return false;
+  }
+  function beep() {
+    try { var A = window.AudioContext || window.webkitAudioContext; if (!A) return; var a = new A(), t0 = a.currentTime;
+      [0, 0.18].forEach(function (d) { var o = a.createOscillator(), g = a.createGain(); o.frequency.value = 784; o.connect(g); g.connect(a.destination);
+        g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.22, t0 + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.15); o.start(t0 + d); o.stop(t0 + d + 0.16); });
+    } catch (e) {}
+  }
+  function quitarCartel() { var b = document.getElementById('comidaCEBanner'); if (b) b.remove(); abiertaAhora = null; }
+  function ponerCartel(c) {
+    quitarCartel();
+    var mv = document.getElementById('modalVenta'); if (!mv) return;
+    var card = mv.firstElementChild, head = card && card.firstElementChild; if (!head) return;
+    var b = document.createElement('div'); b.id = 'comidaCEBanner';
+    b.style.cssText = 'display:flex;align-items:center;gap:12px;padding:12px 20px;background:linear-gradient(90deg,' + c.col + '33,' + c.col + '0d);border-bottom:2px solid ' + c.col + ';';
+    b.innerHTML = '<span style="font-size:30px;line-height:1">' + c.ico + '</span>' +
+      '<div style="flex:1;min-width:0"><div style="font-size:20px;font-weight:900;color:#fff;text-transform:uppercase;letter-spacing:.03em">' + c.t + '</div>' +
+      '<div style="font-size:11px;font-weight:800;color:#cbd5e1">Agregá los productos que se usaron para <b style="color:' + c.col + '">CASA ERAZO</b>. Si no se usó nada, cerrá la venta.</div></div>';
+    head.insertAdjacentElement('afterend', b);
+    abiertaAhora = c.k;
+  }
+  function abrir(c) {
+    var o = leer(); if (o.hechas.indexOf(c.k) < 0) { o.hechas.push(c.k); guardar(o); }
+    try { abrirNuevaVenta(); } catch (e) { return; }
+    try { seleccionarClienteVenta(nombreCasaErazo()); } catch (e) { try { document.getElementById('inputCliente').value = nombreCasaErazo(); } catch (e2) {} }
+    ponerCartel(c); beep();
+  }
+  function chequear(ahora) {
+    var c = actual(ahora); if (!c) return;
+    if (leer().hechas.indexOf(c.k) >= 0) return;
+    if (ocupado()) return;
+    abrir(c);
+  }
+  // el cartel se va cuando se cierra la venta (guardada o cancelada)
+  function vigilarModal() {
+    var mv = document.getElementById('modalVenta'); if (!mv || mv._comidaObs) return;
+    mv._comidaObs = new MutationObserver(function () { if (!mv.classList.contains('modal-active')) quitarCartel(); });
+    mv._comidaObs.observe(mv, { attributes: true, attributeFilter: ['class'] });
+  }
+  ['keydown', 'pointerdown', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, function () { ultimaAccion = Date.now(); }, { passive: true, capture: true }); });
+  function iniciar() {
+    vigilarModal();
+    // si la app se abre después de la hora de una comida ya pasada (antes de la siguiente), se pregunta esa
+    setInterval(function () { chequear(); }, 20000);
+    setTimeout(function () { chequear(); }, 25000);
+  }
+  window._comidasCE = { abrir: function (k) { var c = COMIDAS.filter(function (x) { return x.k === k; })[0]; if (c) abrir(c); }, chequear: chequear, estado: leer, actual: actual };
+  var lista = (window._NDBReady && window._NDBReady.then) ? window._NDBReady : Promise.resolve();
+  lista.then(function () { setTimeout(iniciar, 1500); });
+})();
+</script>
 <script id="copiaViejaScript">
 /* Si el programa de PC abrió la COPIA GUARDADA (natanaelpos.offline) pero hay internet,
    avisa con una barra verde para pasar a la versión actualizada de GitHub. */
