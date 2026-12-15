@@ -46910,14 +46910,14 @@ window.spToggleColumnas = function () {
       if (credProv > 0.5) {
         var k = up(c.proveedor) || 'SIN PROVEEDOR';
         var o = porProv[k] || (porProv[k] = { nombre: String(c.proveedor || 'Sin proveedor').trim(), compras: [] });
-        o.compras.push({ f: f, saldo: Math.max(0, credProv - pagado) });
+        o.compras.push({ f: f, saldo: Math.max(0, credProv - pagado), id: id, total: Number(c.total) || 0 });
       }
     });
     var provs = [];
     Object.keys(porProv).forEach(function (k) {
       var o = porProv[k], deuda = 0, vieja = null;
       o.compras.forEach(function (c) { if (c.saldo > 0.5) { deuda += c.saldo; items.push({ f: c.f, saldo: c.saldo }); if (c.f && (!vieja || c.f < vieja)) vieja = c.f; } });
-      if (deuda > 0.5) provs.push({ nombre: o.nombre, deuda: deuda, vieja: vieja });
+      if (deuda > 0.5) provs.push({ nombre: o.nombre, deuda: deuda, vieja: vieja, compras: o.compras.filter(function (c) { return c.saldo > 0.5; }) });
     });
     provs.sort(function (a, b) { return b.deuda - a.deuda; });
     // gastos personales con tarjeta (misma cuenta que la sección Tarjeta)
@@ -47518,7 +47518,7 @@ window.spToggleColumnas = function () {
       if (s > 0.5) D.egrP.push({ n: r.cliente || r.proveedor || 'Egreso negocio', sub: 'Egreso negocio', f: fechaDe(r), v: s, ir: 'egresosNegocio' });
     });
     // compras pendientes por proveedor + tarjeta (misma cuenta que "Cobrar / Pagar")
-    try { var pg = deudaPagar(); D.prov = pg.provs.map(function (x) { return { n: x.nombre, f: x.vieja, v: x.deuda }; }); D.tarjeta = pg.tarjeta || 0; D.tarjVieja = pg.tarjVieja; } catch (e) { }
+    try { var pg = deudaPagar(); D.prov = pg.provs.map(function (x) { return { n: x.nombre, f: x.vieja, v: x.deuda, compras: arr(x.compras).slice().sort(function (a, b) { return (a.f ? a.f.getTime() : 0) - (b.f ? b.f.getTime() : 0); }) }; }); D.tarjeta = pg.tarjeta || 0; D.tarjVieja = pg.tarjVieja; } catch (e) { }
     var srt = function (a, b) { return (a.f ? a.f.getTime() : 0) - (b.f ? b.f.getTime() : 0); };
     D.ingP.sort(srt); D.egrP.sort(srt);
     var s = function (l) { return l.reduce(function (t, x) { return t + x.v; }, 0); };
@@ -47570,7 +47570,26 @@ window.spToggleColumnas = function () {
     // ---- EGRESOS ----
     var m = 0, CE = { egr: '#22d3ee', prov: '#fb923c', tar: '#a78bfa' };
     var fEgr = D.egrP.map(function (x) { return fila(++m, x.n, x.sub, x.f, m$(x.v), CE.egr, '', "cambiarVista('" + x.ir + "')"); }).join('');
-    var fProv = D.prov.map(function (x) { return fila(++m, x.n, 'Compras a crédito', x.f, m$(x.v), CE.prov, '', "cambiarVista('compras')"); }).join('') +
+    var fechaLarga = function (f) { return f ? f.getDate() + ' de ' + MESES_L[f.getMonth()] + (f.getFullYear() !== new Date().getFullYear() ? ' ' + f.getFullYear() : '') : 'Sin fecha'; };
+    var horaDe = function (f) { return f && (f.getHours() || f.getMinutes()) ? pad2(f.getHours()) + ':' + pad2(f.getMinutes()) + ' hs' : ''; };
+    var pad2 = function (x) { return String(x).padStart(2, '0'); };
+    var fProv = D.prov.map(function (x) {
+      // cabecera del proveedor con su total
+      var cab = '<tr style="background:' + CE.prov + '1a;cursor:pointer;" onclick="cambiarVista(\'compras\')">' +
+        td('', 'center') + td('<div style="font-weight:900;text-transform:uppercase;color:#fff;">' + esc(x.n) + '</div><div style="font-size:8.5px;font-weight:800;color:#64748b;text-transform:uppercase;">' + x.compras.length + ' compra' + (x.compras.length === 1 ? '' : 's') + ' sin pagar</div>') +
+        td('', 'center') + td(m$(x.v), 'right', 'font-family:monospace;color:' + CE.prov + ';font-weight:900;') + '</tr>';
+      // una fila por compra (si compró dos veces el mismo día, quedan separadas)
+      var det = x.compras.map(function (c) {
+        var mismoDia = x.compras.filter(function (o) { return o.f && c.f && o.f.toDateString() === c.f.toDateString(); }).length > 1;
+        return '<tr>' + td('<span style="color:#64748b;font-size:10px;">' + (++m) + '</span>', 'center') +
+          td('<div style="padding-left:14px;border-left:2px solid ' + CE.prov + '55;"><span style="font-weight:900;color:#e2e8f0;">' + fechaLarga(c.f) + '</span>' +
+             (mismoDia && horaDe(c.f) ? ' <span style="font-size:9px;font-weight:800;color:#94a3b8;">· ' + horaDe(c.f) + '</span>' : '') +
+             (c.total > c.saldo + 0.5 ? '<div style="font-size:8.5px;font-weight:800;color:#64748b;">compra de ' + m$(c.total) + ' · pagado ' + m$(c.total - c.saldo) + '</div>' : '') + '</div>') +
+          td('<span style="color:#94a3b8;font-size:10px;">' + (c.f ? fmtD(c.f) : '') + '</span>', 'center') +
+          td(m$(c.saldo), 'right', 'font-family:monospace;color:#fdba74;') + '</tr>';
+      }).join('');
+      return cab + det;
+    }).join('') +
       (D.tarjeta > 0.5 ? fila(++m, '💳 Tarjeta', 'Compras y gastos con tarjeta', D.tarjVieja, m$(D.tarjeta), CE.tar, '') : '');
     var tablaEgr = '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">' + HEAD([['#', 'center'], ['Concepto', 'left'], ['Fecha', 'center'], ['Valor', 'right']]) + '<tbody>' +
       sec('⏳', 'Egresos pendientes', CE.egr, D.tEgrP, fEgr, 4) +
