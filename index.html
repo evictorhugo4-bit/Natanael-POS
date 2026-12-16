@@ -47457,6 +47457,7 @@ window.spToggleColumnas = function () {
   var K_PRESU_RES = 'natanael_presu_reserva';
   function presuResGet() { try { var r = (window.NDB && NDB.getItem(K_PRESU_RES)) || localStorage.getItem(K_PRESU_RES); var o = JSON.parse(r || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
   function presuResSet(o) { var s = JSON.stringify(o); try { if (window.NDB) NDB.setItem(K_PRESU_RES, s); } catch (e) { } try { localStorage.setItem(K_PRESU_RES, s); } catch (e) { } }
+  window._presuTog = function (k) { var a = window._presuAb || (window._presuAb = {}); a[k] = !a[k]; render(); };
   window._presuToggle = function (id) { var o = presuResGet(); id = String(id); if (o[id]) delete o[id]; else o[id] = 1; presuResSet(o); render(); };
   function presuNum(v) { var n = parseFloat(v); return isFinite(n) ? n : 0; }
   var K_PRESU_EF = 'natanael_presu_efectivo';
@@ -47561,10 +47562,15 @@ window.spToggleColumnas = function () {
   }
   function rPresupuesto() {
     var D = presuDatos();
-    var sec = function (ico, nombre, col, total, filas, cols) {
-      return '<tr><td colspan="' + cols + '" style="padding:10px 8px 6px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-left:4px solid ' + col + ';padding-left:8px;">' +
-        '<span style="font-size:10px;font-weight:900;color:' + col + ';text-transform:uppercase;letter-spacing:.05em;">' + ico + ' ' + nombre + '</span>' +
-        '<span style="font-size:11px;font-weight:900;color:' + col + ';font-family:monospace;">' + m$(total) + '</span></div></td></tr>' + (filas || '<tr><td colspan="' + cols + '" style="padding:6px 8px 10px 20px;font-size:9px;font-weight:800;color:#64748b;text-transform:uppercase;">Nada pendiente</td></tr>');
+    // ▶ / ▼ para plegar o desplegar. Todo arranca plegado cada vez que entrás al Presupuesto.
+    var AB = window._presuAb || (window._presuAb = {});
+    var tri = function (k, col) { return '<span style="display:inline-block;width:16px;font-size:11px;color:' + col + ';transition:transform .15s;' + (AB[k] ? '' : 'transform:rotate(-90deg);') + '">▼</span>'; };
+    var sec = function (ico, nombre, col, total, filas, cols, k) {
+      k = 'S:' + (k || nombre);
+      return '<tr style="cursor:pointer;user-select:none;" onclick="window._presuTog(\'' + k + '\')" title="' + (AB[k] ? 'Tocá para plegar' : 'Tocá para desplegar') + '"><td colspan="' + cols + '" style="padding:10px 8px 6px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-left:4px solid ' + col + ';padding-left:6px;">' +
+        '<span style="font-size:10px;font-weight:900;color:' + col + ';text-transform:uppercase;letter-spacing:.05em;">' + tri(k, col) + ico + ' ' + nombre + '</span>' +
+        '<span style="font-size:11px;font-weight:900;color:' + col + ';font-family:monospace;">' + m$(total) + '</span></div></td></tr>' +
+        (!AB[k] ? '' : (filas || '<tr><td colspan="' + cols + '" style="padding:6px 8px 10px 20px;font-size:9px;font-weight:800;color:#64748b;text-transform:uppercase;">Nada pendiente</td></tr>'));
     };
     var td = function (x, al, extra) { return '<td style="padding:6px 8px;text-align:' + (al || 'left') + ';font-size:11px;font-weight:800;color:#e2e8f0;border-bottom:1px solid #1e293b;white-space:nowrap;' + (extra || '') + '">' + x + '</td>'; };
     var fila = function (n, concepto, sub, f, valor, col, extraCols, onclick) {
@@ -47603,7 +47609,7 @@ window.spToggleColumnas = function () {
     var colsI = 6;
     var tablaIng = '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">' + HEAD([['#', 'center'], ['Concepto', 'left'], ['Fecha', 'center'], ['Valor', 'right'], ['Reserva', 'right'], ['Cuenta como', 'center']]) + '<tbody>' +
       sec('💵', 'Efectivo en caja', CI.caja, D.caja, fCaja, colsI) +
-      sec('👥', 'Deudores (' + D.deu.length + ')', CI.deu, D.tDeu, fDeu, colsI) +
+      sec('👥', 'Deudores (' + D.deu.length + ')', CI.deu, D.tDeu, fDeu, colsI, 'deudores') +
       sec('⏳', 'Ingresos pendientes', CI.ing, D.tIngP, fIng, colsI) +
       '</tbody></table></div>';
     // ---- EGRESOS ----
@@ -47614,8 +47620,9 @@ window.spToggleColumnas = function () {
     var pad2 = function (x) { return String(x).padStart(2, '0'); };
     var fProv = D.prov.map(function (x) {
       // cabecera del proveedor con su total
-      var cab = '<tr style="background:' + CE.prov + '1a;cursor:pointer;" onclick="cambiarVista(\'compras\')">' +
-        td('', 'center') + td('<div style="font-weight:900;text-transform:uppercase;color:#fff;">' + esc(x.n) + '</div><div style="font-size:8.5px;font-weight:800;color:#64748b;text-transform:uppercase;">' + x.compras.length + ' compra' + (x.compras.length === 1 ? '' : 's') + ' sin pagar</div>') +
+      var kP = 'P:' + up(x.n).replace(/[^A-Z0-9 ]/g, '');
+      var cab = '<tr style="background:' + CE.prov + '1a;cursor:pointer;user-select:none;" onclick="window._presuTog(\'' + kP + '\')" title="' + (AB[kP] ? 'Tocá para plegar' : 'Tocá para ver cada compra') + '">' +
+        td(tri(kP, CE.prov), 'center') + td('<div style="font-weight:900;text-transform:uppercase;color:#fff;">' + esc(x.n) + '</div><div style="font-size:8.5px;font-weight:800;color:#64748b;text-transform:uppercase;">' + x.compras.length + ' compra' + (x.compras.length === 1 ? '' : 's') + ' sin pagar</div>') +
         td('', 'center') + td(m$(x.v), 'right', 'font-family:monospace;color:' + CE.prov + ';font-weight:900;') + '</tr>';
       // una fila por compra (si compró dos veces el mismo día, quedan separadas)
       var det = x.compras.map(function (c) {
@@ -47628,7 +47635,7 @@ window.spToggleColumnas = function () {
           td('<span style="color:#94a3b8;font-size:10px;">' + (c.f ? fmtD(c.f) : '') + '</span>', 'center') +
           td(m$(c.saldo), 'right', 'font-family:monospace;color:#fdba74;') + '</tr>';
       }).join('');
-      return cab + det;
+      return cab + (AB[kP] ? det : '');
     }).join('');
     var tablaEgr = '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">' + HEAD([['#', 'center'], ['Concepto', 'left'], ['Fecha', 'center'], ['Valor', 'right']]) + '<tbody>' +
       sec('⏳', 'Egresos pendientes', CE.egr, D.tEgrP, fEgr, 4) +
@@ -47636,7 +47643,7 @@ window.spToggleColumnas = function () {
       '</tbody></table></div>';
     var cs = D.SALDO >= 0 ? '#34d399' : '#fb923c';
     var caja3 = function (t, v, c, sub) { return '<div style="padding:12px 14px;border-radius:14px;background:' + c + '14;border:2px solid ' + c + ';min-width:0;"><div style="font-size:10px;font-weight:900;color:' + c + ';text-transform:uppercase;letter-spacing:.06em;">' + t + '</div><div style="font-size:24px;font-weight:900;color:#fff;font-family:monospace;margin-top:2px;">' + m$(v) + '</div>' + (sub ? '<div style="font-size:9px;font-weight:800;color:#94a3b8;margin-top:2px;">' + sub + '</div>' : '') + '</div>'; };
-    return '<div style="font-size:9px;font-weight:700;color:#64748b;">Se arma solo con lo que hay en la app y se actualiza con cada venta, pago o compra. En cada deudor elegís si su deuda cuenta como <b style="color:' + CI.deu + '">Ingreso</b> o queda en <b style="color:' + CI.res + '">Reserva</b> (no suma).</div>' +
+    return '<span id="presuMarca" style="display:none"></span><div style="font-size:9px;font-weight:700;color:#64748b;">Se arma solo con lo que hay en la app y se actualiza con cada venta, pago o compra. En cada deudor elegís si su deuda cuenta como <b style="color:' + CI.deu + '">Ingreso</b> o queda en <b style="color:' + CI.res + '">Reserva</b> (no suma).</div>' +
       grid(caja3('Egresos', D.EGR, '#ef4444', 'Pendientes + compras') + caja3('Ingresos', D.ING, '#22c55e', 'Caja + deudores + pendientes') + caja3('Saldo', D.SALDO, cs, D.SALDO >= 0 ? 'Te alcanza' : 'Te falta') + caja3('Reserva', D.tRes, '#fbbf24', 'Deuda que no estás contando'), 170) +
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px;align-items:start;">' +
         card(title('🔻 Egresos · ' + m$(D.EGR), '#f87171', 'Lo que tenés que pagar') + tablaEgr, '#ef4444') +
@@ -47686,6 +47693,7 @@ window.spToggleColumnas = function () {
       var es = !!RENDER[tab];
       if (!es) { ST.tab = null; var p0 = document.getElementById('tabNuevas'); if (p0) { p0.classList.add('hidden'); p0.style.display = 'none'; } marcarBotones(); return orig.apply(this, arguments); }
       var r = orig.call(this, tab);   // oculta todo lo demás y deja _statsTab = tab
+      if (tab === 'presu' && ST.tab !== 'presu') window._presuAb = {};   // Presupuesto: al entrar, todo plegado
       ST.tab = tab; var p = pane(); p.classList.remove('hidden'); p.style.display = ''; marcarBotones(); render();
       return r;
     };
