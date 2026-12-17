@@ -48852,7 +48852,11 @@ window.spToggleColumnas = function () {
   document.head.appendChild(css);
 
   // ---- campanita ----
+  // Campanita desactivada a pedido (los carteles de stock y vencimiento siguen funcionando).
+  // Para volver a mostrarla: poner MOSTRAR_CAMPANITA = true.
+  var MOSTRAR_CAMPANITA = false;
   function bell(){
+    if (!MOSTRAR_CAMPANITA) { var v = document.getElementById('notifBell'); if (v) v.remove(); return null; }
     var b = document.getElementById('notifBell');
     if (b) return b;
     var ref = document.getElementById('syncStatusBadge');
@@ -48962,7 +48966,7 @@ window.spToggleColumnas = function () {
   document.addEventListener('click', function(e){ if (abierto && !e.target.closest('#notifPanel') && !e.target.closest('#notifBell')) cerrarPanel(); });
   window.addEventListener('resize', function(){ if (abierto) posicionar(); });
   window.addEventListener('scroll', function(){ if (abierto) posicionar(); }, true);
-  function iniciar(){ if (!bell()) return setTimeout(iniciar, 500); pintarBadge(); setInterval(function(){ pintarBadge(); if (abierto) pintarPanel(); }, 60000); }
+  function iniciar(){ if (!MOSTRAR_CAMPANITA) { bell(); return; } if (!bell()) return setTimeout(iniciar, 500); pintarBadge(); setInterval(function(){ pintarBadge(); if (abierto) pintarPanel(); }, 60000); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else setTimeout(iniciar, 0);
 })();
 </script>
