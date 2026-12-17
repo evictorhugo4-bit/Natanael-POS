@@ -28523,6 +28523,22 @@ actualizarGananciaMostrada();
 
 
 
+(function(){
+    function engancharFuera(){
+        var d = document.getElementById('modalEditarPrecios');
+        if (!d || d._fueraOk) return; d._fueraOk = true;
+        d.addEventListener('mousedown', function(ev){
+            if (ev.target !== d) return;
+            var r = d.getBoundingClientRect();
+            var fuera = ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+            if (fuera && typeof window.cerrarModalPrecios === 'function') window.cerrarModalPrecios();
+        });
+        // Esc: cerrar con la misma función (limpia el estado igual que CANCELAR)
+        d.addEventListener('cancel', function(ev){ ev.preventDefault(); if (typeof window.cerrarModalPrecios === 'function') window.cerrarModalPrecios(); });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', engancharFuera); else setTimeout(engancharFuera, 0);
+    setTimeout(engancharFuera, 3000);
+})();
 function cerrarModalPrecios(){
     /*dbg*/0&&console.log("🔴 CERRANDO MODAL");
     
@@ -39315,8 +39331,9 @@ renderIngEgr = function(tipo) {
 </script>
 
 <dialog id="modalEditarPrecios" style="border:none;border-radius:16px;padding:30px;background:var(--s-800,#1e293b);color:white;width:380px;box-shadow:0 20px 25px rgba(0,0,0,0.8);position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:999999999;display:flex;flex-direction:column;gap:18px;max-height:92vh;overflow-y:auto;">
+    <button type="button" id="editPreciosX" onclick="cerrarModalPrecios()" title="Cerrar" style="position:sticky;top:-30px;align-self:flex-end;margin:-18px -16px -30px 0;width:34px;height:34px;border-radius:50%;border:none;background:#334155;color:#e2e8f0;font-size:16px;font-weight:900;cursor:pointer;z-index:3;flex-shrink:0;">✕</button>
 
-    <h2 style="margin:0;font-size:18px;font-weight:bold;color:var(--acc-500,#10b981);text-align:center;">?? EDITAR PRECIOS</h2>
+    <h2 style="margin:0;font-size:18px;font-weight:bold;color:var(--acc-500,#10b981);text-align:center;">✏️ EDITAR PRECIOS</h2>
 
     <div style="display:flex;flex-direction:column;gap:6px;">
         <label style="color:#94a3b8;font-size:11px;font-weight:bold;text-transform:uppercase;">Código de Barras</label>
@@ -39393,11 +39410,11 @@ style="background:var(--s-900,#0f172a);border:1px solid var(--s-700,#334155);bor
 
 
     <div style="background:var(--s-900,#0f172a);border-radius:8px;padding:16px;border:1px solid var(--s-700,#334155);">
-        <div style="color:#94a3b8;font-size:10px;text-transform:uppercase;margin-bottom:10px;font-weight:bold;">?? Ganancia Unitaria</div>
+        <div style="color:#94a3b8;font-size:10px;text-transform:uppercase;margin-bottom:10px;font-weight:bold;">💰 Ganancia Unitaria</div>
         <div id="gananciaMostrada" style="color:var(--acc-500,#10b981);font-weight:bold;font-size:22px;text-align:center;">$0.00</div>
     </div>
 
-    <div style="display:flex;gap:12px;justify-content:space-between;margin-top:8px;">
+    <div id="editPreciosBotones" style="display:flex;gap:12px;justify-content:space-between;margin-top:8px;">
         <button onclick="cerrarModalPrecios()"
                 style="flex:1;background:var(--s-700,#334155);color:white;padding:12px;border:none;border-radius:8px;font-weight:bold;font-size:13px;cursor:pointer;transition:all 0.2s;"
                 onmouseover="this.style.background='#475569'"
@@ -39470,6 +39487,13 @@ dialog#modalEditarPrecios[open] {
 
 dialog#modalEditarPrecios input {
     box-sizing: border-box !important;
+}
+/* que nada se aplaste y los botones queden SIEMPRE a la vista (fijos abajo) */
+dialog#modalEditarPrecios[open] > * { flex-shrink: 0 !important; }
+#editPreciosBotones {
+    position: sticky !important; bottom: -30px !important; z-index: 2 !important;
+    margin: 8px -30px -30px !important; padding: 14px 30px 18px !important;
+    background: var(--s-800,#1e293b) !important; box-shadow: 0 -10px 18px rgba(15,23,42,.85) !important;
 }
 
 
