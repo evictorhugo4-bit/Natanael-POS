@@ -48670,9 +48670,12 @@ window.spToggleColumnas = function () {
 
   // ---- revisar ----
   var _primera = true;
+  // Carteles de stock / vencimiento desactivados a pedido. Para volver a mostrarlos: MOSTRAR_CARTELES = true.
+  var MOSTRAR_CARTELES = false;
   function revisar(){
     var lista = [], vl = [];
     try { criticos(); } catch(e) {}          // lista "se acaba" para la tarjeta Comprar (⚡), sin avisos
+    if (!MOSTRAR_CARTELES) { var _bx = document.getElementById('avisoStockBox'); if (_bx) _bx.remove(); return; }
     try { lista = alertasStock(); } catch(e) {}
     try { vl = vencimientos(); } catch(e) {}
     var av = lsGet(K_AVISADOS, {}); if (!av.k || av.v !== 2) av = { v: 2, k: {} };
