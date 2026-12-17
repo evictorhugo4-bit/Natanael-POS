@@ -47506,12 +47506,17 @@ window.spToggleColumnas = function () {
   // mismo criterio que el filtro "Pendiente" de INGRESOS / EGRESOS: por el ESTADO del registro
   function presuEstadoPend(r) { var e = presuSinAcento(r.estado).replace(/[^A-Z]/g, ''); return e === 'PENDIENTE' || e === 'CREDITO' || e === 'CRDITO'; }
   function presuSumarPagos(lista, campos) {
-    var m = {}; lista.forEach(function (p) { var id = ''; for (var i = 0; i < campos.length && !id; i++) id = String(p[campos[i]] || '').trim(); if (id) m[id] = (m[id] || 0) + presuNum(p.MONTO != null ? p.MONTO : p.monto); }); return m;
+    // cada pago se cuenta UNA sola vez (las dos listas de pagos de Negocio a veces son la misma)
+    var m = {}, vistosObj = [], vistosId = {};
+    lista.forEach(function (p) {
+      if (!p || vistosObj.indexOf(p) !== -1) return; vistosObj.push(p);
+      var pid = String(p.IDPAGOEGRESOSNEGOCIO || p.IDPAGOINGRESOSNEGOCIO || p.IDPAGOSINGRESOSNEGOCIO || p.IDPAGOEGRESOS || p.IDPAGOINGRESOS || p.IDPAGOCOMPRAS || p.idPago || '').trim();
+      if (pid) { if (vistosId[pid]) return; vistosId[pid] = 1; } var id = ''; for (var i = 0; i < campos.length && !id; i++) id = String(p[campos[i]] || '').trim(); if (id) m[id] = (m[id] || 0) + presuNum(p.MONTO != null ? p.MONTO : p.monto); }); return m;
   }
   function presuIdSheet(r, fn) { try { if (typeof fn === 'function') { var x = fn(r); if (x) return String(x).trim(); } } catch (e) { } return String(r.idSheet || r.id || '').trim(); }
   function presuDatos() {
     var EF = presuEfGet(), cajaApp = presuCaja();
-    var D = { cajaApp: cajaApp, efManual: EF.manual, caja: EF.manual ? EF.monto : cajaApp, deu: [], ingP: [], egrP: [], prov: [], tarjeta: 0 };
+    var D = { cajaApp: cajaApp, efManual: EF.manual, caja: EF.manual ? EF.monto : cajaApp, deu: [], ingP: [], ingN: [], egrP: [], egrN: [], prov: [], tarjeta: 0 };
     var res = presuResGet();
     // deudores (CASA ERAZO no se cuenta: se paga con las ganancias en efectivo)
     D.deu = presuDeudores().filter(function (x) { return up(x.c.nombre) !== 'CASA ERAZO'; }).map(function (x) { var k = (x.c.id != null && String(x.c.id).trim()) ? String(x.c.id).trim() : 'N:' + up(x.c.nombre); return { id: k, nombre: x.c.nombre, foto: x.c.imagen || x.c.foto || '', d: x.d, reserva: !!res[k] }; });
@@ -47534,7 +47539,7 @@ window.spToggleColumnas = function () {
       var al = []; try { al = [String((typeof _getIdSheetNN === 'function' ? _getIdSheetNN(r) : '') || r.id || '').trim(), String(r.idSheet || '').trim(), String(r.id || '').trim()]; } catch (e) { al = [String(r.idSheet || ''), String(r.id || '')]; }
       var vis = {}, pag = 0; al.forEach(function (a) { if (a && !vis[a]) { vis[a] = 1; pag += (pIN[a] || 0); } });
       var s = Math.max(0, cr - pag);
-      if (s > 0.5) D.ingP.push({ sc: String(r.supercategoria || '').trim() || 'Ingreso negocio', n: r.cliente || r.proveedor || r.concepto || 'Ingreso negocio', sub: ['Ingreso negocio', r.categoria || r.concepto || ''].filter(Boolean).join(' · '), f: fechaDe(r), v: s, ir: 'ingresosNegocio' });
+      if (s > 0.5) D.ingN.push({ sc: String(r.supercategoria || '').trim() || 'Ingreso negocio', n: r.cliente || r.proveedor || r.concepto || 'Ingreso negocio', sub: ['Ingreso negocio', r.categoria || r.concepto || ''].filter(Boolean).join(' · '), f: fechaDe(r), v: s, ir: 'ingresosNegocio' });
     });
     // EGRESOS personales pendientes (igual que la pantalla EGRESOS: estado pendiente, saldo = total - pagos)
     var pEg = presuSumarPagos(arr(typeof _sheetPagoEgresos !== 'undefined' ? _sheetPagoEgresos : []), ['IDEGRESOS', 'idEgreso', 'ID_GASTOS', 'Id_Gastos']);
@@ -47554,7 +47559,7 @@ window.spToggleColumnas = function () {
       var al = []; try { al = (typeof _aliasIdsNegocioEgreso === 'function') ? _aliasIdsNegocioEgreso(r) : [String(r.idSheet || ''), String(r.id || '')]; } catch (e) { al = [String(r.idSheet || ''), String(r.id || '')]; }
       var vis = {}, pag = 0; arr(al).forEach(function (a) { a = String(a || '').trim(); if (a && !vis[a]) { vis[a] = 1; pag += (pEN[a] || 0); } });
       var s = Math.max(0, cr - pag);
-      if (s > 0.5) D.egrP.push({ sc: String(r.supercategoria || '').trim() || 'Egreso negocio', n: r.cliente || r.proveedor || r.concepto || 'Egreso negocio', sub: ['Egreso negocio', r.categoria || r.concepto || ''].filter(Boolean).join(' · '), f: fechaDe(r), v: s, ir: 'egresosNegocio' });
+      if (s > 0.5) D.egrN.push({ sc: String(r.supercategoria || '').trim() || 'Egreso negocio', n: r.cliente || r.proveedor || r.concepto || 'Egreso negocio', sub: ['Egreso negocio', r.categoria || r.concepto || ''].filter(Boolean).join(' · '), f: fechaDe(r), v: s, ir: 'egresosNegocio' });
     });
     // COMPRAS pendientes por proveedor (igual que la pantalla COMPRAS: crédito - pagos de esa compra)
     var pC = presuSumarPagos(arr(typeof _sheetPagoCompras !== 'undefined' ? _sheetPagoCompras : []), ['IDCOMPRAS', 'idCompra']);
@@ -47576,8 +47581,10 @@ window.spToggleColumnas = function () {
     var s = function (l) { return l.reduce(function (t, x) { return t + x.v; }, 0); };
     D.tDeu = D.deu.filter(function (x) { return !x.reserva; }).reduce(function (t, x) { return t + x.d; }, 0);
     D.tRes = D.deu.filter(function (x) { return x.reserva; }).reduce(function (t, x) { return t + x.d; }, 0);
-    D.tIngP = s(D.ingP); D.tEgrP = s(D.egrP); D.tProv = s(D.prov) + D.tarjeta;
-    D.ING = D.caja + D.tDeu + D.tIngP; D.EGR = D.tEgrP + D.tProv; D.SALDO = D.ING - D.EGR;
+    D.egrN.sort(srt); D.ingN.sort(srt);
+    D.tIngN = s(D.ingN);
+    D.tIngP = s(D.ingP); D.tEgrP = s(D.egrP); D.tEgrN = s(D.egrN); D.tProv = s(D.prov) + D.tarjeta;
+    D.ING = D.caja + D.tDeu + D.tIngP + D.tIngN; D.EGR = D.tEgrP + D.tEgrN + D.tProv; D.SALDO = D.ING - D.EGR;
     return D;
   }
   function presuFirma() {
@@ -47649,15 +47656,18 @@ window.spToggleColumnas = function () {
       }).join('');
     };
     var fIng = porSuper(D.ingP, CI.ing, 'I:', td('', 'right') + td('', 'center'), function () { return ++n; });
+    var fIngN = porSuper(D.ingN, '#818cf8', 'IN:', td('', 'right') + td('', 'center'), function () { return ++n; });
     var colsI = 6;
     var tablaIng = '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">' + HEAD([['#', 'center'], ['Concepto', 'left'], ['Fecha', 'center'], ['Valor', 'right'], ['Reserva', 'right'], ['Cuenta como', 'center']]) + '<tbody>' +
       sec('💵', 'Efectivo en caja', CI.caja, D.caja, fCaja, colsI) +
       sec('👥', 'Deudores (' + D.deu.length + ')', CI.deu, D.tDeu, fDeu, colsI, 'deudores') +
       sec('⏳', 'Ingresos pendientes', CI.ing, D.tIngP, fIng, colsI) +
+      sec('🏪', 'Ingresos negocio pendientes', '#818cf8', D.tIngN, fIngN, colsI) +
       '</tbody></table></div>';
     // ---- EGRESOS ----
     var m = 0, CE = { egr: '#22d3ee', prov: '#fb923c', tar: '#a78bfa' };
     var fEgr = porSuper(D.egrP, CE.egr, 'E:', '', function () { return ++m; });
+    var fEgrN = porSuper(D.egrN, '#f472b6', 'EN:', '', function () { return ++m; });
     var fechaLarga = function (f) { return f ? f.getDate() + ' de ' + MESES_L[f.getMonth()] + (f.getFullYear() !== new Date().getFullYear() ? ' ' + f.getFullYear() : '') : 'Sin fecha'; };
     var horaDe = function (f) { return f && (f.getHours() || f.getMinutes()) ? pad2(f.getHours()) + ':' + pad2(f.getMinutes()) + ' hs' : ''; };
     var pad2 = function (x) { return String(x).padStart(2, '0'); };
@@ -47682,6 +47692,7 @@ window.spToggleColumnas = function () {
     }).join('');
     var tablaEgr = '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">' + HEAD([['#', 'center'], ['Concepto', 'left'], ['Fecha', 'center'], ['Valor', 'right']]) + '<tbody>' +
       sec('⏳', 'Egresos pendientes', CE.egr, D.tEgrP, fEgr, 4) +
+      sec('🏪', 'Egresos negocio pendientes', '#f472b6', D.tEgrN, fEgrN, 4) +
       sec('🛒', 'Compras pendientes', CE.prov, D.tProv, fProv, 4) +
       '</tbody></table></div>';
     var cs = D.SALDO >= 0 ? '#34d399' : '#fb923c';
