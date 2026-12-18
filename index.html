@@ -47491,14 +47491,49 @@ window.spToggleColumnas = function () {
     if (o.manual) setTimeout(function () { var i = document.getElementById('presuEfInput'); if (i) { i.focus(); i.select(); } }, 50); };
   window._presuEfMonto = function (v) { var o = presuEfGet(); o.manual = true; o.monto = presuNum(String(v).replace(/\./g, '').replace(',', '.')); presuEfSet(o); render(); };
   function presuCaja() { try { var d = (typeof obtenerDetalleCaja === 'function') ? obtenerDetalleCaja() : null; return d ? presuNum(d.total) : 0; } catch (e) { return 0; } }
+  // Ingresos Negocio a nombre de clientes (préstamos): misma cuenta que la deuda del cliente en la app,
+  // repartiendo lo pagado de lo más viejo a lo más nuevo. Así se pueden mostrar en "Ingresos negocio" y restarlos de Deudores.
+  function presuPrestamos() {
+    var ing = arr(typeof _sheetIngresosNegocio !== 'undefined' ? _sheetIngresosNegocio : []);
+    var pagos = arr(typeof _sheetPagoIngNeg !== 'undefined' ? _sheetPagoIngNeg : []);
+    var cls = arr(typeof clientesDB !== 'undefined' ? clientesDB : window.clientesDB);
+    var porCli = {}, porReg = {}, tomado = {};
+    var keyReg = function (e) { return String(e.idSheet || (e.fechaISO + '|' + e.credito)); };
+    cls.forEach(function (c) {
+      var idCl = String(c.idSheet || c.id || '').trim(), nomCl = String(c.nombre || '').trim().toUpperCase();
+      var visto = {}, lista = ing.filter(function (e) {
+        var eId = String(e.idCliente || '').trim(), eNom = String(e.cliente || '').trim().toUpperCase();
+        if (!((eId && idCl && eId === idCl) || (eNom && nomCl && eNom === nomCl))) return false;
+        var k = keyReg(e); if (visto[k]) return false; visto[k] = 1; return true;
+      });
+      if (!lista.length) return;
+      var monto = lista.reduce(function (s, e) { return s + presuNum(e.credito); }, 0);
+      if (monto <= 0) return;
+      var ids = {}; lista.forEach(function (e) { var i = String(e.idSheet || '').trim(); if (i) ids[i] = 1; });
+      var pagado = pagos.filter(function (p) { var pc = String(p.IDCLIENTE || p.idCliente || '').trim(); if (pc) return pc === idCl; return !!ids[String(p.IDINGRESOSNEGOCIO || '').trim()]; })
+        .reduce(function (s, p) { return s + presuNum(p.MONTO); }, 0);
+      var resto = pagado, regs = [];
+      lista.slice().sort(function (a, b) { var fa = fechaDe(a), fb = fechaDe(b); return (fa ? fa.getTime() : 0) - (fb ? fb.getTime() : 0); }).forEach(function (e) {
+        var cr = presuNum(e.credito); if (cr <= 0) return;
+        var uso = Math.min(cr, resto); resto -= uso;
+        var k = keyReg(e); if (tomado[k]) return; tomado[k] = 1;
+        porReg[k] = { saldo: cr - uso, cliente: c };
+        regs.push(k);
+      });
+      porCli[idCl || ('N:' + nomCl)] = Math.max(0, monto - pagado);
+    });
+    return { porCli: porCli, porReg: porReg, keyReg: keyReg };
+  }
   function presuDeudores() {
     var cls = arr(typeof clientesDB !== 'undefined' ? clientesDB : window.clientesDB), mapa = window._deudaMapClientes, out = [];
     if (mapa instanceof Map && mapa.size) {
-      cls.forEach(function (c) { var d = presuNum(mapa.get(c.id)); if (d > 0.5) out.push({ c: c, d: d }); });
+      var PR = window.__presuPR || { porCli: {} };
+      cls.forEach(function (c) { var d = presuNum(mapa.get(c.id)) - (PR.porCli[String(c.idSheet || c.id || '').trim() || ('N:' + String(c.nombre || '').trim().toUpperCase())] || 0); if (d > 0.5) out.push({ c: c, d: d }); });
     } else {
       // respaldo: misma cuenta que "Cobrar / Pagar"
       var porNom = {}; cls.forEach(function (c) { porNom[up(c.nombre)] = c; });
-      try { deudaClientes().forEach(function (x) { var c = porNom[up(x.nombre)]; if (c && x.deuda > 0.5) out.push({ c: c, d: x.deuda }); }); } catch (e) { }
+      var PR2 = window.__presuPR || { porCli: {} };
+      try { deudaClientes().forEach(function (x) { var c = porNom[up(x.nombre)]; if (!c) return; var d = x.deuda - (PR2.porCli[String(c.idSheet || c.id || '').trim() || ('N:' + up(c.nombre))] || 0); if (d > 0.5) out.push({ c: c, d: d }); }); } catch (e) { }
     }
     return out.sort(function (a, b) { return b.d - a.d; });
   }
@@ -47518,6 +47553,9 @@ window.spToggleColumnas = function () {
     var EF = presuEfGet(), cajaApp = presuCaja();
     var D = { cajaApp: cajaApp, efManual: EF.manual, caja: EF.manual ? EF.monto : cajaApp, deu: [], ingP: [], ingN: [], ingNCli: [], egrP: [], egrN: [], prov: [], tarjeta: 0 };
     var res = presuResGet();
+    var PR = { porCli: {}, porReg: {}, keyReg: function () { return ''; } };
+    try { PR = presuPrestamos(); } catch (e) { }
+    window.__presuPR = PR;
     // deudores (CASA ERAZO no se cuenta: se paga con las ganancias en efectivo)
     D.deu = presuDeudores().filter(function (x) { return up(x.c.nombre) !== 'CASA ERAZO'; }).map(function (x) { var k = (x.c.id != null && String(x.c.id).trim()) ? String(x.c.id).trim() : 'N:' + up(x.c.nombre); return { id: k, nombre: x.c.nombre, foto: x.c.imagen || x.c.foto || '', d: x.d, reserva: !!res[k] }; });
     var esCliente = {}; arr(typeof clientesDB !== 'undefined' ? clientesDB : []).forEach(function (c) { esCliente[up(c.nombre)] = 1; if (c.idSheet || c.id) esCliente['ID:' + String(c.idSheet || c.id)] = 1; });
@@ -47537,11 +47575,14 @@ window.spToggleColumnas = function () {
       var al = []; try { al = [String((typeof _getIdSheetNN === 'function' ? _getIdSheetNN(r) : '') || r.id || '').trim(), String(r.idSheet || '').trim(), String(r.id || '').trim()]; } catch (e) { al = [String(r.idSheet || ''), String(r.id || '')]; }
       var vis = {}, pag = 0; al.forEach(function (a) { if (a && !vis[a]) { vis[a] = 1; pag += (pIN[a] || 0); } });
       var s = Math.max(0, cr - pag);
-      // de un CLIENTE: ya está dentro de su deuda (Deudores). Se muestra aparte, sin sumar, para que se vea.
-      if (excluirNeg(r) || esCliente[up(r.cliente)] || (r.idCliente && esCliente['ID:' + String(r.idCliente).trim()])) {
-        if (s > 0.5) D.ingNCli.push({ n: r.cliente || r.proveedor || 'Cliente', v: s, f: fechaDe(r), ce: up(r.cliente) === 'CASA ERAZO', sub: r.categoria || r.concepto || '' });
+      // de un CLIENTE (préstamo): va acá, en Ingresos negocio, y se resta de su deuda en Deudores
+      var pr = PR.porReg[PR.keyReg(r)];
+      if (pr) {
+        if (up(pr.cliente.nombre) === 'CASA ERAZO') return;           // CASA ERAZO no se cuenta
+        if (pr.saldo > 0.5) D.ingN.push({ sc: String(r.supercategoria || '').trim() || 'Ingreso negocio', n: r.cliente || pr.cliente.nombre, sub: ['Cliente', r.categoria || r.concepto || ''].filter(Boolean).join(' · '), f: fechaDe(r), v: pr.saldo, ir: 'ingresosNegocio' });
         return;
       }
+      if (excluirNeg(r) || esCliente[up(r.cliente)] || (r.idCliente && esCliente['ID:' + String(r.idCliente).trim()])) return;
       if (s > 0.5) D.ingN.push({ sc: String(r.supercategoria || '').trim() || 'Ingreso negocio', n: r.cliente || r.proveedor || r.concepto || 'Ingreso negocio', sub: ['Ingreso negocio', r.categoria || r.concepto || ''].filter(Boolean).join(' · '), f: fechaDe(r), v: s, ir: 'ingresosNegocio' });
     });
     // EGRESOS personales pendientes (igual que la pantalla EGRESOS: estado pendiente, saldo = total - pagos)
