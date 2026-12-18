@@ -11928,6 +11928,12 @@ if (indicator) indicator.classList.remove('hidden');
                 return;
             }
 
+            window._mostrarListaCompras(items, tituloModal);
+        };
+
+        // Ventana "Lista de compras" (checklist + copiar/compartir). La usan Estadísticas → Productos y la tarjeta Comprar del panel.
+        window._mostrarListaCompras = function(items, tituloModal) {
+            if (!items || !items.length) { alert('No hay categorías para comprar.'); return; }
             // Construir modal checklist
             const fecha = new Date().toLocaleDateString('es-AR');
             const itemsHtml = items.map((it, i) => `
@@ -48276,6 +48282,7 @@ window.spToggleColumnas = function () {
     var lista = st.compTab === 'gramos' ? todas.filter(function(a){ return a.tipoGrupo === 'gramos'; })
               : st.compTab === 'unidad' ? todas.filter(function(a){ return a.tipoGrupo !== 'gramos'; }) : todas;
     var vend = d.conFecha ? 'vendió' : 'vendió 7d';
+    window._pcListaComprarVisible = { items: lista, prov: st.compProv || '' };
     var filas = lista.map(function(a){
       var gr = a.tipoGrupo === 'gramos', suf = gr ? ' g' : '';
       var sinStock = (Number(a.stockActual) || 0) <= 0;
@@ -48286,7 +48293,8 @@ window.spToggleColumnas = function () {
     }).join('');
     var sinSt = todas.filter(function(a){ return (Number(a.stockActual) || 0) <= 0; }).length;
     var strip = todas.slice(0, 4).map(function(a){ return '<span class="pcmini">' + av(a.foto, a.categoria) + esc(String(a.categoria).slice(0, 14)) + ' +' + fm(a.faltante) + '</span>'; }).join('');
-    return head('⚠️', 'Comprar', '#f87171', '<span class="pcn" style="background:#7f1d1d;color:#fecaca">' + todas.length + '</span>', '<span style="font-size:9.5px;color:#94a3b8">' + (sinSt ? sinSt + ' sin stock' : '') + '</span>') +
+    var btnLista = '<button type="button" data-act="listaComprar" title="Lista de compras' + (st.compProv ? ' de ' + esc(st.compProv) : '') + '" style="margin-right:8px;padding:3px 9px;border-radius:8px;border:1px solid #6366f1;background:#312e81;color:#c7d2fe;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap;">📋 Lista</button>';
+    return head('⚠️', 'Comprar', '#f87171', '<span class="pcn" style="background:#7f1d1d;color:#fecaca">' + todas.length + '</span>', btnLista + '<span style="font-size:9.5px;color:#94a3b8">' + (sinSt ? sinSt + ' sin stock' : '') + '</span>') +
       '<div class="pcstrip">' + (strip || '<span class="pcs">Nada para comprar 👌</span>') + '</div>' +
       tabs('comp', [['todos', 'Todos ' + todas.length], ['unidad', 'Unidad ' + nU], ['gramos', 'Gramos ' + nG], ['prod', '⚡ ' + crit.length, (crit.length ? 'border-color:#f59e0b;color:#fbbf24' : '')]], st.compTab).replace('<div class="pctabs">', '<div class="pctabs" style="flex-wrap:nowrap">').replace(/<\/div>$/, selProv + '</div>') +
       '<div class="pcl">' + (filas || '<div class="pcvacio">Nada para comprar 👌</div>') + '</div>' +
@@ -48404,7 +48412,7 @@ window.spToggleColumnas = function () {
       guardar(); var card = tab.closest('.pcc'); if (card) card._html = ''; pintar(); return;
     }
     var hd = t.closest('[data-acc]');
-    if (hd && box.classList.contains('cel')) {
+    if (hd && box.classList.contains('cel') && !t.closest('[data-act]')) {
       var k = hd.closest('.pcc').getAttribute('data-k');
       st.abiertos = st.abiertos || {}; st.abiertos[k] = !st.abiertos[k]; guardar(); pintar(); return;
     }
@@ -48412,6 +48420,14 @@ window.spToggleColumnas = function () {
     if (act) {
       var a = act.getAttribute('data-act');
       if (a === 'fechaComprar' && typeof abrirModalAlertaCompra === 'function') abrirModalAlertaCompra();
+      if (a === 'listaComprar') {
+        var V = window._pcListaComprarVisible || { items: [], prov: '' };
+        var its = (V.items || []).map(function(x){
+          var gr = x.tipoGrupo === 'gramos', falt = Math.max(0, Math.ceil(Number(x.faltante) || 0));
+          return { cat: x.categoria, cantidad: gr ? falt + ' gr' : falt, stock: fm(x.stockActual) + (gr ? ' gr' : ''), _comprar: -falt, _esPeso: gr };
+        }).filter(function(x){ return x._comprar < 0; }).sort(function(a, b){ return a._comprar - b._comprar; });
+        if (typeof window._mostrarListaCompras === 'function') window._mostrarListaCompras(its, V.prov || 'Todos los proveedores');
+      }
       if (a === 'topTodos' && typeof abrirListaCompletaTop === 'function') abrirListaCompletaTop(st.topTab === 'gramos' ? 'gramos' : 'unidad');
       if (a === 'clientes' && typeof cambiarVista === 'function') cambiarVista('clientes');
       return;
