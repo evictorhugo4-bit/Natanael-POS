@@ -28836,9 +28836,11 @@ function revisarAlertasCompra7Dias(){
         .replace(/\s+/g, ' ');
 
     const hoy = new Date();
-    const fechaConfigAlerta = obtenerFechaAlertaCompra();
+    // Siempre los ÚLTIMOS 7 DÍAS (a pedido). Para volver a usar la fecha elegida con 📅: USAR_FECHA_ALERTA = true.
+    const USAR_FECHA_ALERTA = false;
+    const fechaConfigAlerta = USAR_FECHA_ALERTA ? obtenerFechaAlertaCompra() : '';
     let desdeNum = parseFechaNum(fechaConfigAlerta);
-    let textoRangoAlerta = 'Stock categoria <= vendido ultimos 7 dias';
+    let textoRangoAlerta = 'Stock de la categoría menor a lo vendido en los últimos 7 días';
     if (!desdeNum) {
         const desde = new Date(hoy);
         desde.setDate(hoy.getDate() - 6);
@@ -28923,7 +28925,9 @@ function revisarAlertasCompra7Dias(){
     });
 
     const alertasTodas = Array.from(categorias.values())
-    .filter(x => x.categoria && (x.stockMin || 0) > 0 && x.stockActual <= 0)
+    // Aparece si el stock NO alcanza para lo vendido en los últimos 7 días (aunque quede 1 o más),
+    // o si está en 0 y tiene mínimo cargado.
+    .filter(x => x.categoria && ((x.vendido7 > 0 && x.stockActual < x.vendido7) || ((x.stockMin || 0) > 0 && x.stockActual <= 0)))
     .map(x => ({ ...x, faltante: Math.max(x.stockMin, x.vendido7) - x.stockActual }))
     .sort((a, b) => (b.faltante - a.faltante) || (b.vendido7 - a.vendido7) || String(a.categoria).localeCompare(String(b.categoria)));
 
