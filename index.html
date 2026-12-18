@@ -47516,7 +47516,7 @@ window.spToggleColumnas = function () {
   function presuIdSheet(r, fn) { try { if (typeof fn === 'function') { var x = fn(r); if (x) return String(x).trim(); } } catch (e) { } return String(r.idSheet || r.id || '').trim(); }
   function presuDatos() {
     var EF = presuEfGet(), cajaApp = presuCaja();
-    var D = { cajaApp: cajaApp, efManual: EF.manual, caja: EF.manual ? EF.monto : cajaApp, deu: [], ingP: [], ingN: [], egrP: [], egrN: [], prov: [], tarjeta: 0 };
+    var D = { cajaApp: cajaApp, efManual: EF.manual, caja: EF.manual ? EF.monto : cajaApp, deu: [], ingP: [], ingN: [], ingNCli: [], egrP: [], egrN: [], prov: [], tarjeta: 0 };
     var res = presuResGet();
     // deudores (CASA ERAZO no se cuenta: se paga con las ganancias en efectivo)
     D.deu = presuDeudores().filter(function (x) { return up(x.c.nombre) !== 'CASA ERAZO'; }).map(function (x) { var k = (x.c.id != null && String(x.c.id).trim()) ? String(x.c.id).trim() : 'N:' + up(x.c.nombre); return { id: k, nombre: x.c.nombre, foto: x.c.imagen || x.c.foto || '', d: x.d, reserva: !!res[k] }; });
@@ -47533,12 +47533,15 @@ window.spToggleColumnas = function () {
     // INGRESOS NEGOCIO pendientes (igual que su pantalla: crédito - pagos). Los préstamos a clientes ya están en su deuda.
     var pIN = presuSumarPagos(arr(typeof _sheetPagoIngNeg !== 'undefined' ? _sheetPagoIngNeg : []).concat(arr(typeof _pagoIngNegSheet !== 'undefined' ? _pagoIngNegSheet : [])), ['IDINGRESOSNEGOCIO', 'idIngresoNeg']);
     arr(typeof _sheetIngresosNegocio !== 'undefined' ? _sheetIngresosNegocio : []).forEach(function (r) {
-      if (excluirNeg(r)) return;
-      if (esCliente[up(r.cliente)] || (r.idCliente && esCliente['ID:' + String(r.idCliente).trim()])) return;
       var cr = presuNum(r.credito); if (cr <= 0.009) return;
       var al = []; try { al = [String((typeof _getIdSheetNN === 'function' ? _getIdSheetNN(r) : '') || r.id || '').trim(), String(r.idSheet || '').trim(), String(r.id || '').trim()]; } catch (e) { al = [String(r.idSheet || ''), String(r.id || '')]; }
       var vis = {}, pag = 0; al.forEach(function (a) { if (a && !vis[a]) { vis[a] = 1; pag += (pIN[a] || 0); } });
       var s = Math.max(0, cr - pag);
+      // de un CLIENTE: ya está dentro de su deuda (Deudores). Se muestra aparte, sin sumar, para que se vea.
+      if (excluirNeg(r) || esCliente[up(r.cliente)] || (r.idCliente && esCliente['ID:' + String(r.idCliente).trim()])) {
+        if (s > 0.5) D.ingNCli.push({ n: r.cliente || r.proveedor || 'Cliente', v: s, f: fechaDe(r), ce: up(r.cliente) === 'CASA ERAZO', sub: r.categoria || r.concepto || '' });
+        return;
+      }
       if (s > 0.5) D.ingN.push({ sc: String(r.supercategoria || '').trim() || 'Ingreso negocio', n: r.cliente || r.proveedor || r.concepto || 'Ingreso negocio', sub: ['Ingreso negocio', r.categoria || r.concepto || ''].filter(Boolean).join(' · '), f: fechaDe(r), v: s, ir: 'ingresosNegocio' });
     });
     // EGRESOS personales pendientes (igual que la pantalla EGRESOS: estado pendiente, saldo = total - pagos)
@@ -47657,6 +47660,16 @@ window.spToggleColumnas = function () {
     };
     var fIng = porSuper(D.ingP, CI.ing, 'I:', td('', 'right') + td('', 'center'), function () { return ++n; });
     var fIngN = porSuper(D.ingN, '#818cf8', 'IN:', td('', 'right') + td('', 'center'), function () { return ++n; });
+    if (D.ingNCli.length) {
+      var kC = 'IN:__CLIENTES', totC = D.ingNCli.reduce(function (t, x) { return t + x.v; }, 0);
+      fIngN += '<tr style="background:#33415533;cursor:pointer;user-select:none;" onclick="window._presuTog(\'' + kC + '\')">' + td(tri(kC, '#94a3b8'), 'center') +
+        td('<div style="font-weight:900;text-transform:uppercase;color:#cbd5e1;">De clientes · no suma acá</div><div style="font-size:8.5px;font-weight:800;color:#64748b;text-transform:uppercase;">' + D.ingNCli.length + ' pendiente' + (D.ingNCli.length === 1 ? '' : 's') + ' · ya están en la deuda de cada cliente (Deudores)</div>') +
+        td('', 'center') + td('<span style="color:#64748b;text-decoration:line-through;">' + m$(totC) + '</span>', 'right', 'font-family:monospace;') + td('', 'right') + td('', 'center') + '</tr>';
+      if (AB[kC]) fIngN += D.ingNCli.map(function (x) {
+        return '<tr>' + td('', 'center') + td('<div style="padding-left:14px;border-left:2px solid #64748b55;"><div style="font-weight:900;text-transform:uppercase;color:#cbd5e1;">' + esc(x.n) + '</div><div style="font-size:8.5px;font-weight:800;color:#64748b;text-transform:uppercase;">' + esc([x.sub, x.ce ? 'CASA ERAZO no se cuenta' : 'está en Deudores'].filter(Boolean).join(' · ')) + '</div></div>') +
+          td('<span style="color:#94a3b8;font-size:10px;">' + (x.f ? fmtD(x.f) : '') + '</span>', 'center') + td(m$(x.v), 'right', 'font-family:monospace;color:#64748b;') + td('', 'right') + td('', 'center') + '</tr>';
+      }).join('');
+    }
     var colsI = 6;
     var tablaIng = '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">' + HEAD([['#', 'center'], ['Concepto', 'left'], ['Fecha', 'center'], ['Valor', 'right'], ['Reserva', 'right'], ['Cuenta como', 'center']]) + '<tbody>' +
       sec('💵', 'Efectivo en caja', CI.caja, D.caja, fCaja, colsI) +
