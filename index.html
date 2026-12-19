@@ -49161,6 +49161,7 @@ window.spToggleColumnas = function () {
       else if (a === 'carpeta') { cerrar(); window._grabVer(S.Ttxt, true); }
       else if (a === 'prev' && S.i > 0) reproducir(S.i - 1, 0);
       else if (a === 'next' && S.i < S.clips.length - 1) reproducir(S.i + 1, 0);
+      else if (a === 'm5' || a === 'p5') saltar(a === 'p5' ? 300 : -300);
       else if (a === 'clip') reproducir(+b.getAttribute('data-i'), +b.getAttribute('data-o') || 0);
       else if (a === 'cam') { S.cam = b.getAttribute('data-c'); elegir(); }
     };
@@ -49174,7 +49175,9 @@ window.spToggleColumnas = function () {
       '<video id="grabVideo" controls autoplay style="width:100%;max-height:72vh;background:#000;border-radius:10px;"></video>' +
       '<div style="display:flex;gap:8px;margin-top:8px;align-items:center;">' +
       '<button type="button" data-g="prev" ' + (i > 0 ? '' : 'disabled') + ' style="padding:8px 12px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:900;cursor:pointer;">⏮ Clip anterior</button>' +
+      '<button type="button" data-g="m5" style="padding:8px 12px;border-radius:8px;border:1px solid #6366f1;background:#312e81;color:#e0e7ff;font-weight:900;cursor:pointer;">⏪ 5 min atrás</button>' +
       '<div id="grabHora" style="flex:1;text-align:center;font-size:13px;font-weight:900;color:#a5b4fc;font-family:monospace;"></div>' +
+      '<button type="button" data-g="p5" style="padding:8px 12px;border-radius:8px;border:1px solid #6366f1;background:#312e81;color:#e0e7ff;font-weight:900;cursor:pointer;">5 min adelante ⏩</button>' +
       '<button type="button" data-g="next" ' + (i < S.clips.length - 1 ? '' : 'disabled') + ' style="padding:8px 12px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:900;cursor:pointer;">Clip siguiente ⏭</button></div>');
     enganchar(m);
     var v = document.getElementById('grabVideo');
@@ -49182,6 +49185,20 @@ window.spToggleColumnas = function () {
     v.addEventListener('loadedmetadata', function () { try { v.currentTime = Math.max(0, Math.min(offset, (v.duration || 0) - 0.5)); } catch (e) {} });
     v.addEventListener('timeupdate', function () { var el = document.getElementById('grabHora'); if (el) el.textContent = '🕒 ' + hhmmss(new Date(c.ini.getTime() + v.currentTime * 1000)); });
     v.addEventListener('ended', function () { if (S.i < S.clips.length - 1) reproducir(S.i + 1, 0); });   // sigue solo con el próximo clip
+  }
+  // ±5 minutos desde lo que se está viendo (puede caer en otro clip; si ahí no grabó, va al clip siguiente)
+  async function saltar(seg) {
+    var c = S.clips[S.i], v = document.getElementById('grabVideo'); if (!c) return;
+    var actual = c.ini.getTime() + ((v && v.currentTime) || 0) * 1000, obj = actual + seg * 1000, i = -1;
+    S.clips.forEach(function (x, k) { if (x.ini.getTime() <= obj) i = k; });
+    if (i >= 0) {
+      var x = S.clips[i], off = (obj - x.ini.getTime()) / 1000;
+      var url = URL.createObjectURL(await x.h.getFile()), dur = await duracion(url); URL.revokeObjectURL(url);
+      if (off <= dur) return reproducir(i, off);
+      if (seg < 0) return reproducir(i, 0);          // atrás y no grabó a esa hora: el clip anterior más cercano
+    }
+    if (i + 1 < S.clips.length) return reproducir(i + 1, 0);   // adelante y no grabó: el próximo clip
+    if (typeof mostrarToast === 'function') mostrarToast('No hay grabaciones ' + (seg > 0 ? 'después' : 'antes') + ' de esa hora', 'info');
   }
   function camBtns() {
     return '<div style="display:flex;gap:6px;margin-bottom:8px;">' + S.camaras.map(function (k) { return '<button type="button" data-g="cam" data-c="' + k + '" style="padding:5px 10px;border-radius:999px;border:1px solid ' + (k === S.cam ? '#6366f1' : '#334155') + ';background:' + (k === S.cam ? '#312e81' : '#1e293b') + ';color:#e2e8f0;font-size:10px;font-weight:900;cursor:pointer;">Cámara ' + k + '</button>'; }).join('') + '</div>';
