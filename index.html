@@ -49133,7 +49133,13 @@ window.spToggleColumnas = function () {
     v.preload = 'metadata'; v.muted = true; v.onloadedmetadata = function () { fin(isFinite(v.duration) ? v.duration : 0); }; v.onerror = function () { fin(0); };
     setTimeout(function () { fin(0); }, 4000); v.src = url; }); }
 
-  var S = { clips: [], i: -1, url: '', T: null, cam: '' };
+  var S = { clips: [], i: -1, url: '', T: null, cam: '', vel: 1 };
+  var VELS = [1, 2, 4, 8, 16];
+  function velBtns() {
+    return '<div id="grabVel" style="display:flex;gap:6px;align-items:center;justify-content:center;margin-top:8px;flex-wrap:wrap;">' +
+      '<span style="font-size:11px;font-weight:900;color:#94a3b8;margin-right:4px;">⚡ VELOCIDAD</span>' +
+      VELS.map(function (x) { var on = x === S.vel; return '<button type="button" data-g="vel" data-v="' + x + '" style="min-width:52px;padding:8px 12px;border-radius:10px;border:2px solid ' + (on ? '#f59e0b' : '#334155') + ';background:' + (on ? '#f59e0b' : '#1e293b') + ';color:' + (on ? '#111827' : '#e2e8f0') + ';font-size:14px;font-weight:900;cursor:pointer;">' + x + 'x</button>'; }).join('') + '</div>';
+  }
   function cerrar() { var m = document.getElementById('grabModal'); if (m) m.remove(); if (S.url) { URL.revokeObjectURL(S.url); S.url = ''; } }
   function modal(html) {
     var m = document.getElementById('grabModal');
@@ -49161,6 +49167,7 @@ window.spToggleColumnas = function () {
       else if (a === 'carpeta') { cerrar(); window._grabVer(S.Ttxt, true); }
       else if (a === 'prev' && S.i > 0) reproducir(S.i - 1, 0);
       else if (a === 'next' && S.i < S.clips.length - 1) reproducir(S.i + 1, 0);
+      else if (a === 'vel') { S.vel = +b.getAttribute('data-v') || 1; var vv = document.getElementById('grabVideo'); if (vv) vv.playbackRate = S.vel; var cont = document.getElementById('grabVel'); if (cont) cont.outerHTML = velBtns(); }
       else if (a === 'm5' || a === 'p5') saltar(a === 'p5' ? 300 : -300);
       else if (a === 'clip') reproducir(+b.getAttribute('data-i'), +b.getAttribute('data-o') || 0);
       else if (a === 'cam') { S.cam = b.getAttribute('data-c'); elegir(); }
@@ -49178,12 +49185,13 @@ window.spToggleColumnas = function () {
       '<button type="button" data-g="m5" style="padding:8px 12px;border-radius:8px;border:1px solid #6366f1;background:#312e81;color:#e0e7ff;font-weight:900;cursor:pointer;">⏪ 5 min atrás</button>' +
       '<div id="grabHora" style="flex:1;text-align:center;font-size:13px;font-weight:900;color:#a5b4fc;font-family:monospace;"></div>' +
       '<button type="button" data-g="p5" style="padding:8px 12px;border-radius:8px;border:1px solid #6366f1;background:#312e81;color:#e0e7ff;font-weight:900;cursor:pointer;">5 min adelante ⏩</button>' +
-      '<button type="button" data-g="next" ' + (i < S.clips.length - 1 ? '' : 'disabled') + ' style="padding:8px 12px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:900;cursor:pointer;">Clip siguiente ⏭</button></div>');
+      '<button type="button" data-g="next" ' + (i < S.clips.length - 1 ? '' : 'disabled') + ' style="padding:8px 12px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:900;cursor:pointer;">Clip siguiente ⏭</button></div>' + velBtns());
     enganchar(m);
     var v = document.getElementById('grabVideo');
     v.src = S.url;
-    v.addEventListener('loadedmetadata', function () { try { v.currentTime = Math.max(0, Math.min(offset, (v.duration || 0) - 0.5)); } catch (e) {} });
+    v.addEventListener('loadedmetadata', function () { try { v.playbackRate = S.vel; } catch (e) {} try { v.currentTime = Math.max(0, Math.min(offset, (v.duration || 0) - 0.5)); } catch (e) {} });
     v.addEventListener('timeupdate', function () { var el = document.getElementById('grabHora'); if (el) el.textContent = '🕒 ' + hhmmss(new Date(c.ini.getTime() + v.currentTime * 1000)); });
+    v.addEventListener('ratechange', function () { if (v.playbackRate !== S.vel && VELS.indexOf(v.playbackRate) >= 0) { S.vel = v.playbackRate; var cont = document.getElementById('grabVel'); if (cont) cont.outerHTML = velBtns(); } });
     v.addEventListener('ended', function () { if (S.i < S.clips.length - 1) reproducir(S.i + 1, 0); });   // sigue solo con el próximo clip
   }
   // ±5 minutos desde lo que se está viendo (puede caer en otro clip; si ahí no grabó, va al clip siguiente)
