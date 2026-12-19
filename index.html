@@ -49212,21 +49212,34 @@ window.spToggleColumnas = function () {
       var url = URL.createObjectURL(await c.h.getFile()), dur = await duracion(url); URL.revokeObjectURL(url);
       if (off <= dur + 2) return reproducir(i, Math.max(0, off - ANTES));
     }
+    // ¿hay algo a menos de 10 minutos? si no, avisarlo claro (no ofrecer un video de otra hora como si fuera)
+    var dist = function (k) { var c = S.clips[k]; return Math.abs(c.ini.getTime() - T); };
+    var masCerca = Infinity; [i, i + 1].forEach(function (k) { if (k >= 0 && k < S.clips.length) masCerca = Math.min(masCerca, dist(k)); });
+    var lejos = masCerca > 10 * 60000;
     // no grabó justo en ese momento: mostrar los clips más cercanos
     var cerca = [];
     if (i >= 0) cerca.push(i); if (i + 1 < S.clips.length) cerca.push(i + 1);
     if (i - 1 >= 0) cerca.unshift(i - 1);
-    var m = modal(cab('La cámara no grabó justo a esa hora (graba cuando detecta movimiento)') + (S.camaras.length > 1 ? camBtns() : '') +
-      (cerca.length ? '<div style="font-size:11px;font-weight:800;color:#94a3b8;margin:6px 0;">Clips más cercanos:</div>' + cerca.map(function (k) {
+    var desde = S.clips[0] && S.clips[0].ini, hasta = S.clips.length && S.clips[S.clips.length - 1].ini;
+    var rango = desde ? '<div style="margin:8px 0 12px;padding:12px 14px;border-radius:12px;background:#450a0a;border:1px solid #ef4444;color:#fecaca;font-size:13px;font-weight:800;line-height:1.5;">' +
+      '❌ No hay grabaciones de las <b style="color:#fff">' + hhmmss(S.T).slice(0, 5) + ' del ' + ddmm(S.T) + '</b> en la carpeta.<br>' +
+      '<span style="font-size:11px;color:#fca5a5;">La carpeta tiene videos de la cámara ' + S.cam + ' desde el <b>' + ddmm(desde) + ' ' + hhmmss(desde).slice(0, 5) + '</b> hasta el <b>' + ddmm(hasta) + ' ' + hhmmss(hasta).slice(0, 5) + '</b>. Descargá de la cámara los videos de ese horario a F:\\GRABACIONES y tocá 🎥 de nuevo.</span></div>' : '';
+    var m = modal(cab(lejos ? 'No hay video de esa hora' : 'La cámara no grabó justo a esa hora (graba cuando detecta movimiento)') + (S.camaras.length > 1 ? camBtns() : '') + (lejos ? rango : '') +
+      (lejos && cerca.length ? '<button type="button" id="grabVerOtros" onclick="var x=document.getElementById(\'grabOtros\'); x.style.display=x.style.display===\'none\'?\'block\':\'none\'" style="background:none;border:none;color:#64748b;font-size:11px;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px 0;">Ver igual lo más cercano (de otro horario)</button>' : '') +
+      '<div id="grabOtros" style="display:' + (lejos ? 'none' : 'block') + ';">' +
+      (cerca.length ? '<div style="font-size:11px;font-weight:800;color:#94a3b8;margin:6px 0;">' + (lejos ? 'Lo más cercano que hay (de otro horario):' : 'Clips más cercanos:') + '</div>' + cerca.map(function (k) {
         var c = S.clips[k], seg = Math.round((c.ini.getTime() - T) / 1000), dif = Math.abs(seg) < 60 ? null : Math.round(seg / 60);
         return '<button type="button" data-g="clip" data-i="' + k + '" style="display:block;width:100%;text-align:left;margin-bottom:6px;padding:10px 12px;border-radius:10px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:900;cursor:pointer;">▶ ' + ddmm(c.ini) + ' ' + hhmmss(c.ini) +
-          ' <span style="color:#94a3b8;font-weight:800;">· ' + (dif === null ? (seg >= 0 ? Math.abs(seg) + ' s después' : Math.abs(seg) + ' s antes') : dif > 0 ? dif + ' min después' : (-dif) + ' min antes') + '</span></button>';
-      }).join('') : '<div style="padding:20px;text-align:center;color:#94a3b8;font-weight:800;">No hay grabaciones de la cámara ' + S.cam + ' en la carpeta.</div>'));
+          ' <span style="color:#94a3b8;font-weight:800;">· ' + (function () { var a = Math.abs(seg), t = a < 60 ? a + ' s' : a < 3600 ? Math.round(a / 60) + ' min' : Math.floor(a / 3600) + ' h ' + Math.round((a % 3600) / 60) + ' min'; return t + (seg >= 0 ? ' después' : ' antes'); })() + '</span></button>';
+      }).join('') : '<div style="padding:20px;text-align:center;color:#94a3b8;font-weight:800;">No hay grabaciones de la cámara ' + S.cam + ' en la carpeta.</div>') + '</div>');
     enganchar(m);
   }
   window._grabVer = async function (fechaTxt, forzarCarpeta) {
     try {
-      var n = (typeof parseFechaNum === 'function') ? parseFechaNum(fechaTxt) : 0;
+      // por si la hora viene en formato 12 h ("8:52:00 p. m."): pasarla a 24 h antes de leerla
+      var ft = String(fechaTxt || '').replace(/,/g, ' ').replace(/(\d{1,2})(:\d{2}(?::\d{2})?)\s*([ap])\.?\s*m\.?/i, function (_, hh, resto, ap) {
+        var x = parseInt(hh, 10) % 12; if (/p/i.test(ap)) x += 12; return String(x).padStart(2, '0') + resto; }).replace(/\s+/g, ' ').trim();
+      var n = (typeof parseFechaNum === 'function') ? parseFechaNum(ft) : 0;
       if (!n) { if (typeof mostrarToast === 'function') mostrarToast('No pude leer la hora de la venta', 'error'); return; }
       S.Ttxt = fechaTxt; S.T = num2date(String(n).padStart(14, '0'));
       var hd = await carpeta(!!forzarCarpeta);
