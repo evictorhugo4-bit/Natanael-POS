@@ -5501,7 +5501,7 @@ CONFIRMAR PAGO
                     <div class="flex justify-between items-center border-t border-slate-800 pt-4">
                         <label class="text-[10px] font-black text-emerald-500 uppercase tracking-widest italic">Anadir Productos</label>
                         <div class="flex gap-2">
-                           <button type="button" onclick="window._vozAbrir && window._vozAbrir()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg font-black text-[10px] flex items-center gap-1 btn-action" title="Armar la venta hablando">🎤 VOZ</button>
+                           <button type="button" onclick="window._vozAbrir && window._vozAbrir()" class="px-3 py-2 rounded-lg font-black text-[10px] flex items-center gap-1 btn-action" style="background:#4f46e5;color:#fff;" title="Armar la venta hablando">🎤 VOZ</button>
                            <button type="button" onclick="abrirScannerVenta()" class="bg-slate-700 hover:bg-slate-600 text-emerald-400 px-3 py-2 rounded-lg font-black text-[10px] flex items-center gap-1 btn-action" title="Escanear codigo">
 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="12" y1="8" x2="12" y2="16"/></svg>
 SCAN
@@ -49276,16 +49276,23 @@ window.spToggleColumnas = function () {
   function microfono() {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     var ta = document.getElementById('vozTxt');
-    if (!SR) { ta.focus(); if (typeof mostrarToast === 'function') mostrarToast('En la PC: hacé clic en el cuadro y apretá Windows + H para dictar. En el celular: tocá el micrófono del teclado.', 'info'); return; }
+    if (!SR) { ta.focus(); avisoDictado(); return; }
     try {
       if (rec) { rec.stop(); rec = null; return; }
-      rec = new SR(); rec.lang = 'es-AR'; rec.interimResults = false; rec.continuous = false;
+      rec = new SR(); rec.lang = 'es-AR'; rec.interimResults = false; rec.continuous = true;
       var b = document.getElementById('vozMic'); if (b) b.textContent = '⏺ Escuchando… (tocá para parar)';
       rec.onresult = function (e) { var s = ''; for (var i = 0; i < e.results.length; i++) s += e.results[i][0].transcript + ' '; ta.value = (ta.value ? ta.value + ', ' : '') + s.trim(); alEscribir(); };
       rec.onend = function () { rec = null; var b2 = document.getElementById('vozMic'); if (b2) b2.textContent = '🎙 Hablar'; };
-      rec.onerror = function () { rec = null; ta.focus(); if (typeof mostrarToast === 'function') mostrarToast('No pude usar el micrófono acá: hacé clic en el cuadro y apretá Windows + H (PC) o el micrófono del teclado (celular).', 'info'); };
+      rec.onerror = function (ev) { rec = null; ta.focus(); var b3 = document.getElementById('vozMic'); if (b3) b3.textContent = '🎙 Hablar'; if (!(ev && ev.error === 'no-speech')) avisoDictado(); };
       rec.start();
     } catch (e) { ta.focus(); }
+  }
+  // el programa no deja usar el micrófono directo: aviso grande para dictar con Windows + H / teclado del celular
+  function avisoDictado() {
+    var a = document.getElementById('vozAviso'); if (!a) return;
+    var cel = /Android|iPhone|iPad/i.test(navigator.userAgent);
+    a.style.display = 'block';
+    a.innerHTML = cel ? '🎙 Tocá el <b>micrófono del teclado</b> y hablá' : '🎙 Apretá <b>Windows + H</b> y hablá';
   }
   function cerrar() { var m = document.getElementById('vozModal'); if (m) m.remove(); try { if (rec) rec.stop(); } catch (e) {} rec = null; }
   window._vozAbrir = function () {
@@ -49300,6 +49307,7 @@ window.spToggleColumnas = function () {
       '<div style="display:flex;gap:8px;margin:8px 0;"><button type="button" id="vozMic" style="flex:1;padding:10px;border-radius:10px;border:1px solid #6366f1;background:#1e1b4b;color:#c7d2fe;font-weight:900;cursor:pointer;">🎙 Hablar</button>' +
       '<button type="button" id="vozLeer" style="padding:10px 14px;border-radius:10px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:900;cursor:pointer;" title="Leer en voz alta lo que entendí">🔊</button>' +
       '<button type="button" id="vozBorrar" style="padding:10px 14px;border-radius:10px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:900;cursor:pointer;">Borrar</button></div>' +
+      '<div id="vozAviso" style="display:none;margin:0 0 8px;padding:10px 12px;border-radius:10px;background:#312e81;border:2px solid #818cf8;color:#fff;font-size:16px;font-weight:900;text-align:center;"></div>' +
       '<div id="vozRes"></div>' +
       '<button type="button" id="vozOk" style="width:100%;margin-top:10px;padding:14px;border-radius:12px;border:none;background:#10b981;color:#052e16;font-size:15px;font-weight:900;cursor:pointer;">✓ Agregar al carrito</button></div>';
     document.body.appendChild(m);
@@ -49311,7 +49319,8 @@ window.spToggleColumnas = function () {
     document.getElementById('vozLeer').onclick = leerEnVoz;
     document.getElementById('vozBorrar').onclick = function () { ta.value = ''; R = null; pintar(); ta.focus(); };
     m.addEventListener('click', function (e) { if (e.target === m) cerrar(); });
-    pintar(); setTimeout(function () { ta.focus(); }, 50);
+    pintar(); ta.focus();
+    microfono();   // empieza a escuchar sin tocar "Hablar"
   };
   window._vozInterpretar = interpretar;   // para pruebas
 })();
