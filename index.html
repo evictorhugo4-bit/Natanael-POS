@@ -49092,9 +49092,28 @@ window.spToggleColumnas = function () {
       if (pm !== 'granted') pm = await hd.requestPermission({ mode: 'read' });
       if (pm === 'granted') return hd;
     }
+    // primera vez (o carpeta no válida): explicar antes de abrir el cuadro de Windows
+    await explicarCarpeta();
     hd = await window.showDirectoryPicker({ id: 'grabaciones', mode: 'read' });
     try { await guardarCarpeta(hd); } catch (e) { console.warn('[grabaciones] no pude recordar la carpeta', e); }
     return hd;
+  }
+  // Cartel previo: el cuadro de Windows confunde (parece que "abre la carpeta" y no el video)
+  function explicarCarpeta() {
+    return new Promise(function (ok, mal) {
+      var m = modal(cab('Una sola vez: decile a la app dónde están las grabaciones') +
+        '<div style="font-size:13px;line-height:1.6;color:#cbd5e1;padding:6px 4px 12px;">' +
+        '1. Tocá <b style="color:#fff">Elegir carpeta</b>.<br>' +
+        '2. En el cuadro de Windows, andá a <b style="color:#fff">Este equipo → Disco local (F:)</b> y hacé <b style="color:#fff">un clic</b> en <b style="color:#a5b4fc">GRABACIONES</b> (no entres a la carpeta).<br>' +
+        '3. Tocá <b style="color:#fff">Seleccionar carpeta</b> y después <b style="color:#fff">Ver archivos / Permitir</b> si lo pregunta.<br>' +
+        '<span style="color:#94a3b8;font-size:11px;">Después de esto, cada 🎥 abre el video directo en la hora de la venta.</span></div>' +
+        '<button type="button" id="grabElegirBtn" style="width:100%;padding:14px;border-radius:12px;border:none;background:#6366f1;color:#fff;font-size:14px;font-weight:900;cursor:pointer;">📁 Elegir carpeta</button>');
+      m.onclick = function (ev) {
+        var g = ev.target.closest('[data-g]');
+        if (ev.target === m || (g && g.getAttribute('data-g') === 'x')) { cerrar(); var e = new Error('cancelado'); e.name = 'AbortError'; mal(e); }
+      };
+      document.getElementById('grabElegirBtn').onclick = function () { modal(cab('Elegí la carpeta GRABACIONES en el cuadro de Windows…')); ok(); };
+    });
   }
   function num2date(s) { s = String(s); return new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10), +s.slice(10, 12), +s.slice(12, 14)); }
   function hhmmss(d) { var z = function (n) { return String(n).padStart(2, '0'); }; return z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()); }
@@ -49196,12 +49215,12 @@ window.spToggleColumnas = function () {
       var hd = await carpeta(!!forzarCarpeta);
       modal(cab('Buscando la grabación…'));
       S.todos = await listar(hd);
-      if (!S.todos.length) { enganchar(modal(cab('') + '<div style="padding:20px;text-align:center;color:#fca5a5;font-weight:800;">En la carpeta <b>' + hd.name + '</b> no hay videos de la cámara (nombres tipo 192.168.100.141_1_20261217085205.mp4).</div>')); return; }
+      if (!S.todos.length) { enganchar(modal(cab('') + '<div style="padding:20px;text-align:center;color:#fca5a5;font-weight:800;">En la carpeta <b>' + hd.name + '</b> no hay videos de la cámara (nombres tipo 192.168.100.141_1_20261217085205.mp4).<br><br><button type="button" data-g="carpeta" style="padding:10px 16px;border-radius:10px;border:none;background:#6366f1;color:#fff;font-weight:900;cursor:pointer;">📁 Elegir otra carpeta</button></div>')); return; }
       S.camaras = Array.from(new Set(S.todos.map(function (c) { return c.cam; }))).sort();
       if (!S.cam || S.camaras.indexOf(S.cam) < 0) S.cam = S.camaras[0];
       await elegir();
     } catch (e) {
-      if (e && e.name === 'AbortError') { cerrar(); return; }   // canceló la elección de carpeta
+      if (e && e.name === 'AbortError') { cerrar(); if (e.message !== 'cancelado' && typeof mostrarToast === 'function') mostrarToast('No elegiste la carpeta: tocá 🎥 de nuevo y elegí GRABACIONES', 'warning'); return; }
       console.warn('[grabaciones]', e); cerrar();
       if (typeof mostrarToast === 'function') mostrarToast('No pude abrir las grabaciones: ' + (e && e.message || e), 'error');
     }
