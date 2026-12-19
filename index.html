@@ -49120,9 +49120,14 @@ window.spToggleColumnas = function () {
       });
       if (sc <= 0) return;
       sc = sc / qt.length - (x.t.length - qt.length) * 0.02;
-      res.push({ x: x, sc: sc });
+      var st = 0; try { st = _stockVisibleProducto(x.p); } catch (e) { st = Number(x.p.stock) || 0; }
+      res.push({ x: x, sc: sc, stock: st });
     });
-    return res.sort(function (a, b) { return b.sc - a.sc; }).slice(0, 5);
+    res.sort(function (a, b) { return b.sc - a.sc; });
+    // SOLO productos con stock. Si no hay ninguno con stock, se muestran los sin stock (marcados) para que se sepa.
+    var con = res.filter(function (r) { return r.stock > 0; });
+    if (con.length) return con.slice(0, 5);
+    return res.slice(0, 5).map(function (r) { r.sinStock = true; return r; });
   }
   function buscarCliente(t) {
     var q = norm(t), best = null, bs = 0;
@@ -49135,24 +49140,31 @@ window.spToggleColumnas = function () {
   }
   // texto → { cliente, items:[{texto, cant, unidad, opciones}] }
   function interpretar(texto) {
-    var t = norm(texto), cliente = null, mc = t.match(/\b(?:fiado a|fiado para|a cuenta de|a nombre de|cliente|para)\s+([a-z0-9 ]+)$/);
+    var t = norm(String(texto || '').replace(/\$\s*(\d[\d.,]*)/g, '$1 pesos')), cliente = null, mc = t.match(/\b(?:fiado a|fiado para|a cuenta de|a nombre de|cliente|para)\s+([a-z0-9 ]+)$/);
     if (mc) { cliente = buscarCliente(mc[1]); if (cliente) t = t.slice(0, mc.index).trim(); }
     var partes = t.split(/\s*(?:,(?!\d)|;|\.\s|\by\s+(?=(?:\d|un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|medio|media|cien|doscient|trescient|cuatrocient|quinient)\b)|\bmas\b|\bmás\b)\s*/).filter(function (s) { return s && s.trim(); });
     var items = partes.map(function (seg) {
-      var w = seg.trim().split(' '), cant = 1, unidad = '';
+      var segT = seg.trim(), porPlata = /^\$\s*\d/.test(segT);
+      var w = segT.replace(/^\$\s*/, '').split(' '), cant = 1, unidad = porPlata ? '$' : '';
       var num = leerNumero(w);
       if (num) { cant = num.n; w = num.resto; }
       if (w[0] === 'kilo' || w[0] === 'kilos' || w[0] === 'kg') { unidad = 'g'; cant = cant * 1000; w = w.slice(1); }
       else if (w[0] === 'gramos' || w[0] === 'gr' || w[0] === 'g' || w[0] === 'grs') { unidad = 'g'; w = w.slice(1); }
+      else if (w[0] === 'pesos' || w[0] === 'peso' || w[0] === '$') { unidad = '$'; w = w.slice(1); }
       if (w[0] === 'de') w = w.slice(1);
       var q = w.join(' ');
-      return { texto: seg.trim(), cant: cant, unidad: unidad, q: q, opciones: buscar(q) };
+      var ops = buscar(q);
+      // duda: varias opciones con stock que coinciden casi igual ("coca" con 2 Coca distintas) → que elija
+      var duda = ops.length > 1 && !ops[0].sinStock && (ops[0].sc - ops[1].sc) < 0.15;
+      return { texto: seg.trim(), cant: cant, unidad: unidad, q: q, opciones: ops, duda: duda, elegido: duda ? -1 : 0 };
     }).filter(function (it) { return it.q; });
     return { cliente: cliente, items: items };
   }
   function esPeso(p) { try { return esTipoVenta(p.tipoVenta); } catch (e) { return false; } }
+  function precioGr(p) { return Number(p.precio || p.precioVenta || 0) || 0; }   // en productos por peso el precio es por gramo
   function cantidadFinal(it, p) {
     if (!esPeso(p)) return Math.max(1, Math.round(it.cant));
+    if (it.unidad === '$') return precioGr(p) > 0 ? Math.max(1, Math.round(it.cant / precioGr(p))) : 0;   // "500 pesos de queso"
     if (it.unidad === 'g') return Math.round(it.cant);
     return it.cant >= 50 ? Math.round(it.cant) : Math.round(it.cant * 1000);   // sin unidad: "300" = gramos, "1,5" = kilos
   }
@@ -49165,34 +49177,77 @@ window.spToggleColumnas = function () {
     if (!R || (!R.items.length && !R.cliente)) { box.innerHTML = '<div style="color:#64748b;font-size:11px;font-weight:800;padding:8px 2px;">Decí o escribí los productos, separados por coma. Ej: <i>dos coca cola dos litros, un pan lactal, 300 gramos de queso, fiado a Silvia</i></div>'; return; }
     var total = 0;
     var filas = R.items.map(function (it, k) {
+      if (it.elegido === -1) {
+        var cand = it.opciones.filter(function (o, j) { return j < 4 && (j === 0 || (it.opciones[0].sc - o.sc) < 0.3); });
+        return '<div style="padding:8px;border-radius:10px;margin-bottom:6px;background:#3a2a05;border:1px solid #f59e0b;">' +
+          '<div style="font-size:12px;font-weight:900;color:#fcd34d;margin-bottom:6px;">❓ ¿Cuál "' + esc(it.q) + '"? (' + fm(it.cant) + ')</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + cand.map(function (o) {
+            var j = it.opciones.indexOf(o), pr = esPeso(o.x.p) ? '$' + fm(Math.round((o.x.p.precio || 0) * 1000)) + '/kg' : '$' + fm(o.x.p.precio || 0);
+            return '<button type="button" data-vpick="' + k + '" data-vj="' + j + '" style="padding:8px 10px;border-radius:9px;border:1px solid #f59e0b;background:#1c1405;color:#fff;font-size:12px;font-weight:900;cursor:pointer;text-align:left;">' + esc(o.x.p.nombre) +
+              '<div style="font-size:10px;color:#fcd34d;font-weight:800;">' + pr + ' · stock ' + fm(Math.round(o.stock)) + '</div></button>';
+          }).join('') +
+          '<button type="button" data-vpick="' + k + '" data-vj="-2" style="padding:8px 10px;border-radius:9px;border:1px solid #475569;background:transparent;color:#94a3b8;font-size:11px;font-weight:900;cursor:pointer;">✕ No agregar</button></div></div>';
+      }
       var sel = it.opciones[it.elegido || 0];
       var p = sel && sel.x.p, cant = p ? cantidadFinal(it, p) : it.cant, peso = p && esPeso(p);
-      var imp = p ? (peso ? Math.round(cant * (p.precio || p.precioVenta || 0)) : cant * (p.precio || 0)) : 0; total += imp;
-      var opts = it.opciones.length ? it.opciones.map(function (o, j) { return '<option value="' + j + '"' + (j === (it.elegido || 0) ? ' selected' : '') + '>' + esc(o.x.p.nombre) + '</option>'; }).join('') + '<option value="-1">✕ No agregar</option>' : '';
-      return '<div style="display:flex;gap:8px;align-items:center;padding:8px;border-radius:10px;margin-bottom:6px;background:' + (p ? '#0b2a1d' : '#3b0d0d') + ';border:1px solid ' + (p ? '#10b98155' : '#ef444455') + ';">' +
-        '<input type="number" step="any" data-vk="' + k + '" value="' + cant + '" style="width:76px;padding:6px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;font-weight:900;text-align:center;">' +
-        '<span style="font-size:10px;font-weight:900;color:#94a3b8;width:22px;">' + (peso ? 'gr' : 'u') + '</span>' +
+      var imp = (p && !sel.sinStock && peso && it.unidad === '$') ? Math.round(it.cant) : (p && !sel.sinStock) ? (peso ? Math.round(cant * (p.precio || p.precioVenta || 0)) : cant * (p.precio || 0)) : 0; total += imp;
+      var opts = it.opciones.length ? it.opciones.map(function (o, j) { return '<option value="' + j + '"' + (j === (it.elegido || 0) ? ' selected' : '') + '>' + esc(o.x.p.nombre) + (o.sinStock ? ' (SIN STOCK)' : ' · stock ' + fm(Math.round(o.stock))) + '</option>'; }).join('') + '<option value="-1">✕ No agregar</option>' : '';
+      var ok = p && !sel.sinStock;
+      return '<div style="display:flex;gap:8px;align-items:center;padding:8px;border-radius:10px;margin-bottom:6px;background:' + (ok ? '#0b2a1d' : '#3b0d0d') + ';border:1px solid ' + (ok ? '#10b98155' : '#ef444455') + ';">' +
+        (function () {
+          var bS = 'width:30px;height:32px;border-radius:8px;border:1px solid #475569;background:#1e293b;color:#fff;font-size:16px;font-weight:900;cursor:pointer;';
+          var inS = 'width:70px;padding:6px;border-radius:8px;border:1px solid #6366f1;background:#0f172a;color:#fff;font-weight:900;text-align:center;font-size:14px;';
+          if (!p || !peso) return '<button type="button" data-vmas="' + k + '" data-d="-1" style="' + bS + '">−</button>' +
+            '<input type="number" step="1" min="1" data-vk="' + k + '" value="' + cant + '" style="' + inS + '">' +
+            '<button type="button" data-vmas="' + k + '" data-d="1" style="' + bS + '">+</button><span style="font-size:10px;font-weight:900;color:#94a3b8;width:14px;">u</span>';
+          var enPlata = it.unidad === '$', tg = function (m, t) { var on = (m === '$') === enPlata; return '<button type="button" data-vmodo="' + k + '" data-m="' + m + '" style="padding:6px 8px;border-radius:7px;border:1px solid ' + (on ? '#10b981' : '#334155') + ';background:' + (on ? '#10b981' : '#1e293b') + ';color:' + (on ? '#052e16' : '#cbd5e1') + ';font-size:11px;font-weight:900;cursor:pointer;">' + t + '</button>'; };
+          return '<input type="number" step="any" min="0" data-vk="' + k + '" data-vmod="' + (enPlata ? '$' : 'g') + '" value="' + (enPlata ? Math.round(it.cant) : cant) + '" style="' + inS + '">' +
+            '<div style="display:flex;gap:3px;">' + tg('g', 'gr') + tg('$', '$') + '</div>' +
+            '<span style="font-size:9.5px;font-weight:800;color:#94a3b8;white-space:nowrap;">' + (enPlata ? '= ' + fm(cant) + ' gr' : '$' + fm(Math.round(precioGr(p) * 1000)) + '/kg') + '</span>';
+        })() +
         (opts ? '<select data-vs="' + k + '" style="flex:1;min-width:0;padding:7px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;font-weight:800;font-size:12px;">' + opts + '</select>'
               : '<div style="flex:1;color:#fca5a5;font-weight:900;font-size:12px;">❓ No encontré "' + esc(it.q) + '"</div>') +
-        '<span style="font-family:monospace;font-weight:900;color:#6ee7b7;min-width:80px;text-align:right;">' + (p ? '$' + fm(imp) : '') + '</span></div>';
+        '<span style="font-family:monospace;font-weight:900;color:' + (ok ? '#6ee7b7' : '#fca5a5') + ';min-width:80px;text-align:right;">' + (ok ? '$' + fm(imp) : (p ? 'sin stock · no se agrega' : '')) + '</span></div>';
     }).join('');
     box.innerHTML = (R.cliente ? '<div style="margin-bottom:8px;font-size:12px;font-weight:900;color:#c7d2fe;">👤 Cliente: <b style="color:#fff">' + esc(R.cliente.nombre) + '</b> <button type="button" id="vozSinCliente" style="margin-left:6px;background:none;border:none;color:#94a3b8;text-decoration:underline;cursor:pointer;font-size:10px;">quitar</button></div>' : '') +
       filas + '<div style="text-align:right;font-weight:900;color:#fff;margin-top:6px;">Total aprox: <span style="color:#6ee7b7;font-family:monospace;">$' + fm(total) + '</span></div>';
+    box.querySelectorAll('[data-vpick]').forEach(function (b) { b.onclick = function () {
+      var it = R.items[+b.getAttribute('data-vpick')], j = +b.getAttribute('data-vj');
+      if (j === -2) R.items.splice(R.items.indexOf(it), 1); else it.elegido = j;
+      pintar(); }; });
     box.querySelectorAll('[data-vs]').forEach(function (s) { s.onchange = function () { var it = R.items[+s.getAttribute('data-vs')]; var v = +s.value; if (v < 0) { R.items.splice(R.items.indexOf(it), 1); } else it.elegido = v; pintar(); }; });
-    box.querySelectorAll('[data-vk]').forEach(function (s) { s.onchange = function () { var it = R.items[+s.getAttribute('data-vk')]; it.cant = parseFloat(String(s.value).replace(',', '.')) || 1; it.unidad = 'g'; it._fijo = true; pintar(); }; });
+    box.querySelectorAll('[data-vk]').forEach(function (s) { s.onchange = function () {
+      var it = R.items[+s.getAttribute('data-vk')], v = parseFloat(String(s.value).replace(',', '.'));
+      if (!(v > 0)) v = 1;
+      it.cant = v; it.unidad = s.getAttribute('data-vmod') === '$' ? '$' : 'g'; it._fijo = true; pintar(); }; });
+    box.querySelectorAll('[data-vmas]').forEach(function (b) { b.onclick = function () {
+      var it = R.items[+b.getAttribute('data-vmas')]; it.cant = Math.max(1, Math.round(it.cant) + (+b.getAttribute('data-d'))); it._fijo = true; pintar(); }; });
+    box.querySelectorAll('[data-vmodo]').forEach(function (b) { b.onclick = function () {
+      var it = R.items[+b.getAttribute('data-vmodo')], m = b.getAttribute('data-m'), sel = it.opciones[it.elegido || 0]; if (!sel) return;
+      var p = sel.x.p, g = cantidadFinal(it, p);
+      if (m === '$' && it.unidad !== '$') { it.unidad = '$'; it.cant = Math.round(g * precioGr(p)); }
+      else if (m === 'g' && it.unidad === '$') { it.unidad = 'g'; it.cant = g; }
+      it._fijo = true; pintar();
+      var inp = box.querySelector('[data-vk="' + b.getAttribute('data-vmodo') + '"]'); if (inp) { inp.focus(); inp.select(); } }; });
     var sc = document.getElementById('vozSinCliente'); if (sc) sc.onclick = function () { R.cliente = null; pintar(); };
   }
   var tmr = null;
-  function alEscribir() { clearTimeout(tmr); tmr = setTimeout(function () { R = interpretar(document.getElementById('vozTxt').value); pintar(); }, 350); }
+  function alEscribir() { clearTimeout(tmr); tmr = setTimeout(function () {
+    var viejo = R; R = interpretar(document.getElementById('vozTxt').value);
+    // si ya habías elegido cuál para una frase igual, se mantiene
+    if (viejo) R.items.forEach(function (it) { var v = viejo.items.find(function (o) { return o.texto === it.texto && o.elegido >= 0; }); if (v && it.opciones[v.elegido] && v.opciones[v.elegido] && it.opciones[v.elegido].x.p.id === v.opciones[v.elegido].x.p.id) it.elegido = v.elegido; });
+    pintar(); }, 350); }
   function agregar() {
     if (!R || !R.items.length) { if (typeof mostrarToast === 'function') mostrarToast('No hay productos para agregar', 'warning'); return; }
+    var falta = R.items.filter(function (it) { return it.elegido === -1; });
+    if (falta.length) { if (typeof mostrarToast === 'function') mostrarToast('Elegí cuál: ' + falta.map(function (it) { return '"' + it.q + '"'; }).join(', '), 'warning'); return; }
     var n = 0;
     R.items.forEach(function (it) {
-      var sel = it.opciones[it.elegido || 0]; if (!sel) return;
-      var p = sel.x.p, peso = esPeso(p), cant = it._fijo ? (peso ? Math.round(it.cant) : Math.max(1, Math.round(it.cant))) : cantidadFinal(it, p);
+      var sel = it.opciones[it.elegido || 0]; if (!sel || sel.sinStock) return;   // sin stock: no se agrega
+      var p = sel.x.p, peso = esPeso(p), cant = cantidadFinal(it, p);
       var precio = peso ? (p.precio || p.precioVenta || 0) : (p.precio || 0);
       var base = { idx: sel.x.idx, id: p.id, nombre: p.nombre, precio: precio, tipoVenta: p.tipoVenta, foto: p.foto || '' };
-      if (peso) carrito.push(Object.assign({}, base, { cantidad: cant, precioFinal: Math.round(cant * precio), cantidadDisplay: fm(cant) + 'gr', esPeso: true, itemId: Utils.genId() }));
+      if (peso) carrito.push(Object.assign({}, base, { cantidad: cant, precioFinal: it.unidad === '$' ? Math.round(it.cant) : Math.round(cant * precio), cantidadDisplay: fm(cant) + 'gr', esPeso: true, itemId: Utils.genId() }));
       else carrito.push(Object.assign({}, base, { cantidad: cant, esPeso: false, itemId: Utils.genId() }));
       n++;
     });
