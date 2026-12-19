@@ -47534,6 +47534,7 @@ window.spToggleColumnas = function () {
     });
     return { porCli: porCli, porReg: porReg, keyReg: keyReg };
   }
+  window._prestamosClientes = presuPrestamos;
   function presuDeudores() {
     var cls = arr(typeof clientesDB !== 'undefined' ? clientesDB : window.clientesDB), mapa = window._deudaMapClientes, out = [];
     if (mapa instanceof Map && mapa.size) {
@@ -48352,8 +48353,14 @@ window.spToggleColumnas = function () {
     var w = document.getElementById('widgetDeudores');
     var ids = (w && Array.isArray(w._dcIds)) ? w._dcIds : null;   // lista confirmada (no salta con datos a medio sincronizar)
     var lista = [];
+    // Solo deuda por VENTAS: los registros de Ingresos Negocio (ej. PRESTAMO MERCADO PAGO) van en Ingresos Negocio, no acá
+    var PRc = window.__pcPrestCache, firmaPR = [cls.length, (typeof _sheetIngresosNegocio !== 'undefined' ? _sheetIngresosNegocio.length : 0), (typeof _sheetPagoIngNeg !== 'undefined' ? _sheetPagoIngNeg.length : 0), mapa ? mapa.size : 0].join('|');
+    if (!PRc || PRc.firma !== firmaPR || Date.now() - PRc.t > 15000) {
+      var _pr = { porCli: {} }; try { if (window._prestamosClientes) _pr = window._prestamosClientes(); } catch(e) {}
+      PRc = window.__pcPrestCache = { firma: firmaPR, t: Date.now(), porCli: _pr.porCli || {} };
+    }
     if (mapa && mapa.size) cls.forEach(function(c){
-      var d = mapa.get(c.id) || 0;
+      var d = (mapa.get(c.id) || 0) - (PRc.porCli[String(c.idSheet || c.id || '').trim() || ('N:' + String(c.nombre || '').trim().toUpperCase())] || 0);
       if (ids ? ids.indexOf(String(c.id)) !== -1 : d > 0.5) if (d > 0.5) lista.push({ c: c, d: d });
     });
     var up_ = ultimoPagoPorCliente();
@@ -49060,6 +49067,98 @@ window.spToggleColumnas = function () {
 </script>
 
 
+
+<script id="compraRevisarPreciosScript">
+/* ===== Nueva compra: no se puede CONFIRMAR ni CERRAR hasta revisar el PRECIO DE VENTA de cada producto =====
+   "Revisado" = abriste EDITAR y tocaste GUARDAR (aunque dejes el mismo precio). */
+(function () {
+  function items() { try { return (carritoCompra || []).filter(function (it) { return !(typeof esItemFleteCompra === 'function' && esItemFleteCompra(it)); }); } catch (e) { return []; } }
+  function pendientes() { return items().filter(function (it) { return !it._ventaRevisada; }); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // marcar los productos que faltan en la lista de la compra
+  function marcar() {
+    var faltan = 0;
+    document.querySelectorAll('#modalCompra button[onclick^="abrirModalPrecios("]').forEach(function (b) {
+      var m = (b.getAttribute('onclick') || '').match(/abrirModalPrecios\('([^']*)'\)/); if (!m) return;
+      var it = items().find(function (x) { return String(x.itemId) === m[1]; }); if (!it) return;
+      var card = b.closest('.rounded-xl') || b.parentNode.parentNode;
+      var badge = card.querySelector('.crpBadge');
+      if (it._ventaRevisada) {
+        if (badge) badge.remove();
+        b.style.boxShadow = ''; 
+      } else {
+        faltan++;
+        b.style.boxShadow = '0 0 0 2px #ef4444';
+        if (!badge) {
+          badge = document.createElement('div'); badge.className = 'crpBadge';
+          badge.style.cssText = 'margin-top:8px;padding:6px 10px;border-radius:8px;background:#450a0a;border:1px solid #ef4444;color:#fecaca;font-size:10px;font-weight:900;text-transform:uppercase;cursor:pointer;';
+          badge.innerHTML = '⚠ Falta revisar el precio de venta · tocá EDITAR y GUARDAR';
+          badge.onclick = function () { if (typeof abrirModalPrecios === 'function') abrirModalPrecios(it.itemId); };
+          card.appendChild(badge);
+        }
+      }
+    });
+    // botón confirmar: avisar cuántos faltan
+    var btn = Array.prototype.find.call(document.querySelectorAll('#modalCompra button'), function (x) { return /CONFIRMAR COMPRA/i.test(x.textContent || ''); });
+    if (btn) {
+      var n = pendientes().length;
+      btn.style.opacity = n ? '.55' : '';
+      btn.title = n ? 'Falta revisar el precio de venta de ' + n + ' producto' + (n === 1 ? '' : 's') : '';
+    }
+  }
+
+  function aviso(titulo, botones) {
+    var f = pendientes();
+    var vie = document.getElementById('crpAviso'); if (vie) vie.remove();
+    var d = document.createElement('div'); d.id = 'crpAviso';
+    d.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:#000b;display:flex;align-items:center;justify-content:center;padding:16px;';
+    d.innerHTML = '<div style="background:#1e293b;border:2px solid #ef4444;border-radius:16px;max-width:440px;width:100%;padding:18px 20px;color:#e2e8f0;">' +
+      '<div style="font-size:15px;font-weight:900;color:#fff;">⚠️ ' + titulo + '</div>' +
+      '<div style="font-size:11px;color:#94a3b8;margin:6px 0 10px;">Falta revisar el precio de venta de <b style="color:#fecaca">' + f.length + '</b> producto' + (f.length === 1 ? '' : 's') + '. Tocá cada uno para abrir EDITAR:</div>' +
+      '<div style="max-height:40vh;overflow:auto;display:flex;flex-direction:column;gap:6px;">' +
+      f.map(function (it) { return '<button type="button" data-crp="' + esc(it.itemId) + '" style="text-align:left;padding:8px 10px;border-radius:8px;border:1px solid #7f1d1d;background:#450a0a;color:#fecaca;font-size:11px;font-weight:900;text-transform:uppercase;cursor:pointer;">✏️ ' + esc(it.nombre) + ' <span style="float:right;color:#fca5a5;font-weight:800;">venta $' + esc(it.venta || 0) + '</span></button>'; }).join('') +
+      '</div><div style="display:flex;gap:8px;margin-top:14px;">' + botones + '</div></div>';
+    document.body.appendChild(d);
+    d.addEventListener('click', function (ev) {
+      var t = ev.target.closest('[data-crp]');
+      if (t) { d.remove(); if (typeof abrirModalPrecios === 'function') abrirModalPrecios(t.getAttribute('data-crp')); return; }
+      var a = ev.target.closest('[data-crpa]'); if (!a) { if (ev.target === d) d.remove(); return; }
+      var acc = a.getAttribute('data-crpa'); d.remove();
+      if (acc === 'descartar') { window._crpSalirIgual = true; try { window.cerrarNuevaCompra(); } finally { window._crpSalirIgual = false; } }
+    });
+  }
+
+  function envolver() {
+    if (window._crpOk || typeof window.guardarPreciosEditados !== 'function' || typeof window.confirmarCompra !== 'function' || typeof window.cerrarNuevaCompra !== 'function' || typeof window.renderCarritoCompra !== 'function') return false;
+    window._crpOk = true;
+    var gOrig = window.guardarPreciosEditados;
+    window.guardarPreciosEditados = function () {
+      try { var id = (typeof itemEditandoId !== 'undefined') ? itemEditandoId : null; var it = items().find(function (x) { return String(x.itemId) === String(id); }); if (it) it._ventaRevisada = true; } catch (e) {}
+      var r = gOrig.apply(this, arguments); setTimeout(marcar, 50); return r;
+    };
+    var cOrig = window.confirmarCompra;
+    window.confirmarCompra = function () {
+      if (pendientes().length) { aviso('Antes de confirmar la compra', '<button type="button" data-crpa="volver" style="flex:1;padding:10px;border-radius:10px;border:none;background:#6366f1;color:#fff;font-weight:900;cursor:pointer;">Volver a la compra</button>'); return; }
+      window._crpConfirmando = true;
+      try { return cOrig.apply(this, arguments); } finally { window._crpConfirmando = false; }
+    };
+    var xOrig = window.cerrarNuevaCompra;
+    window.cerrarNuevaCompra = function () {
+      if (!window._crpConfirmando && !window._crpSalirIgual && pendientes().length) {
+        aviso('No cerraste la compra', '<button type="button" data-crpa="volver" style="flex:1;padding:10px;border-radius:10px;border:none;background:#6366f1;color:#fff;font-weight:900;cursor:pointer;">Volver a la compra</button>' +
+          '<button type="button" data-crpa="descartar" style="flex:1;padding:10px;border-radius:10px;border:1px solid #ef4444;background:transparent;color:#fca5a5;font-weight:900;cursor:pointer;">Descartar compra</button>');
+        return;
+      }
+      return xOrig.apply(this, arguments);
+    };
+    var rOrig = window.renderCarritoCompra;
+    window.renderCarritoCompra = function () { var r = rOrig.apply(this, arguments); try { marcar(); } catch (e) {} return r; };
+    return true;
+  }
+  (function intentar(n) { if (!envolver() && n < 40) setTimeout(function () { intentar(n + 1); }, 500); })(0);
+})();
+</script>
 <script id="comidasCasaErazoScript">
 /* ===== Comidas CASA ERAZO: a las 10:30, 14:00, 18:30 y 23:00 abre Nueva venta con el cliente CASA ERAZO ===== */
 (function () {
