@@ -5501,6 +5501,7 @@ CONFIRMAR PAGO
                     <div class="flex justify-between items-center border-t border-slate-800 pt-4">
                         <label class="text-[10px] font-black text-emerald-500 uppercase tracking-widest italic">Anadir Productos</label>
                         <div class="flex gap-2">
+                           <button type="button" onclick="window._vozAbrir && window._vozAbrir()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg font-black text-[10px] flex items-center gap-1 btn-action" title="Armar la venta hablando">🎤 VOZ</button>
                            <button type="button" onclick="abrirScannerVenta()" class="bg-slate-700 hover:bg-slate-600 text-emerald-400 px-3 py-2 rounded-lg font-black text-[10px] flex items-center gap-1 btn-action" title="Escanear codigo">
 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="12" y1="8" x2="12" y2="16"/></svg>
 SCAN
@@ -49074,6 +49075,184 @@ window.spToggleColumnas = function () {
 
 
 
+
+<script id="vozVentaScript">
+/* ===== 🎤 Venta por voz (versión simple) =====
+   Se dicta (Windows + H en la PC, micrófono del teclado en el celular, o el botón 🎙 si el navegador lo permite)
+   ej: "dos coca cola de dos litros, un pan lactal, 300 gramos de queso, fiado a Silvia" → arma el carrito */
+(function () {
+  var NUM = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15,
+    dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20, veinticinco: 25, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90,
+    cien: 100, ciento: 100, doscientos: 200, doscientas: 200, trescientos: 300, trescientas: 300, cuatrocientos: 400, cuatrocientas: 400, quinientos: 500, quinientas: 500,
+    seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900, mil: 1000, medio: 0.5, media: 0.5, cuarto: 0.25 };
+  function norm(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9.,\s]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  // "trescientos cincuenta" → 350 ; "dos" → 2 ; "1,5" → 1.5
+  function leerNumero(w) {
+    var total = 0, i = 0, alguno = false;
+    while (i < w.length) {
+      var x = w[i];
+      if (/^\d+([.,]\d+)?$/.test(x)) { if (alguno) break; total = parseFloat(x.replace(',', '.')); alguno = true; i++; continue; }
+      if (x === 'y' && alguno && i + 1 < w.length && NUM.hasOwnProperty(w[i + 1])) { i++; continue; }
+      if (NUM.hasOwnProperty(x)) { if (x === 'mil') total = (total || 1) * 1000; else total += NUM[x]; alguno = true; i++; continue; }
+      break;
+    }
+    return alguno ? { n: total, resto: w.slice(i) } : null;
+  }
+  function tokensProd(t) { return norm(t).replace(/\bx\s*(\d)/g, ' $1').replace(/(\d)\s*(lts?|litros?|l)\b/g, '$1 litros').replace(/(\d)\s*(grs?|gramos|g)\b/g, '$1 gr').split(' ').filter(function (w) { return w && ['de', 'del', 'la', 'el', 'los', 'las', 'con', 'por', 'y'].indexOf(w) < 0; }); }
+  var cacheP = null, firmaP = '';
+  function productos() {
+    var P = (typeof _sheetProductos !== 'undefined' && _sheetProductos) || [];
+    var f = P.length + '|' + (P[0] && P[0].nombre);
+    if (cacheP && f === firmaP) return cacheP;
+    firmaP = f; cacheP = P.map(function (p, idx) { return { p: p, idx: idx, t: tokensProd(p.nombre) }; }).filter(function (x) { return x.t.length; });
+    return cacheP;
+  }
+  function buscar(q) {
+    var qt = tokensProd(q); if (!qt.length) return [];
+    // números dichos en palabras dentro del nombre ("dos litros") → dígitos
+    qt = qt.map(function (w) { return NUM.hasOwnProperty(w) && NUM[w] >= 1 ? String(NUM[w]) : w; });
+    var res = [];
+    productos().forEach(function (x) {
+      var sc = 0;
+      qt.forEach(function (w) {
+        if (x.t.indexOf(w) >= 0) sc += 1;
+        else if (w.length >= 3 && x.t.some(function (pt) { return pt.indexOf(w) === 0 || (pt.length >= 4 && w.indexOf(pt) === 0); })) sc += 0.7;
+      });
+      if (sc <= 0) return;
+      sc = sc / qt.length - (x.t.length - qt.length) * 0.02;
+      res.push({ x: x, sc: sc });
+    });
+    return res.sort(function (a, b) { return b.sc - a.sc; }).slice(0, 5);
+  }
+  function buscarCliente(t) {
+    var q = norm(t), best = null, bs = 0;
+    ((typeof clientesDB !== 'undefined' && clientesDB) || []).forEach(function (c) {
+      var n = norm(c.nombre); if (!n) return;
+      var sc = n === q ? 3 : (n.indexOf(q) === 0 || q.indexOf(n) === 0) ? 2 : (n.split(' ').some(function (w) { return w.length >= 3 && q.split(' ').indexOf(w) >= 0; }) ? 1 : 0);
+      if (sc > bs) { bs = sc; best = c; }
+    });
+    return best;
+  }
+  // texto → { cliente, items:[{texto, cant, unidad, opciones}] }
+  function interpretar(texto) {
+    var t = norm(texto), cliente = null, mc = t.match(/\b(?:fiado a|fiado para|a cuenta de|a nombre de|cliente|para)\s+([a-z0-9 ]+)$/);
+    if (mc) { cliente = buscarCliente(mc[1]); if (cliente) t = t.slice(0, mc.index).trim(); }
+    var partes = t.split(/\s*(?:,(?!\d)|;|\.\s|\by\s+(?=(?:\d|un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|medio|media|cien|doscient|trescient|cuatrocient|quinient)\b)|\bmas\b|\bmás\b)\s*/).filter(function (s) { return s && s.trim(); });
+    var items = partes.map(function (seg) {
+      var w = seg.trim().split(' '), cant = 1, unidad = '';
+      var num = leerNumero(w);
+      if (num) { cant = num.n; w = num.resto; }
+      if (w[0] === 'kilo' || w[0] === 'kilos' || w[0] === 'kg') { unidad = 'g'; cant = cant * 1000; w = w.slice(1); }
+      else if (w[0] === 'gramos' || w[0] === 'gr' || w[0] === 'g' || w[0] === 'grs') { unidad = 'g'; w = w.slice(1); }
+      if (w[0] === 'de') w = w.slice(1);
+      var q = w.join(' ');
+      return { texto: seg.trim(), cant: cant, unidad: unidad, q: q, opciones: buscar(q) };
+    }).filter(function (it) { return it.q; });
+    return { cliente: cliente, items: items };
+  }
+  function esPeso(p) { try { return esTipoVenta(p.tipoVenta); } catch (e) { return false; } }
+  function cantidadFinal(it, p) {
+    if (!esPeso(p)) return Math.max(1, Math.round(it.cant));
+    if (it.unidad === 'g') return Math.round(it.cant);
+    return it.cant >= 50 ? Math.round(it.cant) : Math.round(it.cant * 1000);   // sin unidad: "300" = gramos, "1,5" = kilos
+  }
+  function fm(n) { try { return Utils.fmt(n); } catch (e) { return String(n); } }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  var R = null;   // resultado interpretado
+  function pintar() {
+    var box = document.getElementById('vozRes'); if (!box) return;
+    if (!R || (!R.items.length && !R.cliente)) { box.innerHTML = '<div style="color:#64748b;font-size:11px;font-weight:800;padding:8px 2px;">Decí o escribí los productos, separados por coma. Ej: <i>dos coca cola dos litros, un pan lactal, 300 gramos de queso, fiado a Silvia</i></div>'; return; }
+    var total = 0;
+    var filas = R.items.map(function (it, k) {
+      var sel = it.opciones[it.elegido || 0];
+      var p = sel && sel.x.p, cant = p ? cantidadFinal(it, p) : it.cant, peso = p && esPeso(p);
+      var imp = p ? (peso ? Math.round(cant * (p.precio || p.precioVenta || 0)) : cant * (p.precio || 0)) : 0; total += imp;
+      var opts = it.opciones.length ? it.opciones.map(function (o, j) { return '<option value="' + j + '"' + (j === (it.elegido || 0) ? ' selected' : '') + '>' + esc(o.x.p.nombre) + '</option>'; }).join('') + '<option value="-1">✕ No agregar</option>' : '';
+      return '<div style="display:flex;gap:8px;align-items:center;padding:8px;border-radius:10px;margin-bottom:6px;background:' + (p ? '#0b2a1d' : '#3b0d0d') + ';border:1px solid ' + (p ? '#10b98155' : '#ef444455') + ';">' +
+        '<input type="number" step="any" data-vk="' + k + '" value="' + cant + '" style="width:76px;padding:6px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;font-weight:900;text-align:center;">' +
+        '<span style="font-size:10px;font-weight:900;color:#94a3b8;width:22px;">' + (peso ? 'gr' : 'u') + '</span>' +
+        (opts ? '<select data-vs="' + k + '" style="flex:1;min-width:0;padding:7px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;font-weight:800;font-size:12px;">' + opts + '</select>'
+              : '<div style="flex:1;color:#fca5a5;font-weight:900;font-size:12px;">❓ No encontré "' + esc(it.q) + '"</div>') +
+        '<span style="font-family:monospace;font-weight:900;color:#6ee7b7;min-width:80px;text-align:right;">' + (p ? '$' + fm(imp) : '') + '</span></div>';
+    }).join('');
+    box.innerHTML = (R.cliente ? '<div style="margin-bottom:8px;font-size:12px;font-weight:900;color:#c7d2fe;">👤 Cliente: <b style="color:#fff">' + esc(R.cliente.nombre) + '</b> <button type="button" id="vozSinCliente" style="margin-left:6px;background:none;border:none;color:#94a3b8;text-decoration:underline;cursor:pointer;font-size:10px;">quitar</button></div>' : '') +
+      filas + '<div style="text-align:right;font-weight:900;color:#fff;margin-top:6px;">Total aprox: <span style="color:#6ee7b7;font-family:monospace;">$' + fm(total) + '</span></div>';
+    box.querySelectorAll('[data-vs]').forEach(function (s) { s.onchange = function () { var it = R.items[+s.getAttribute('data-vs')]; var v = +s.value; if (v < 0) { R.items.splice(R.items.indexOf(it), 1); } else it.elegido = v; pintar(); }; });
+    box.querySelectorAll('[data-vk]').forEach(function (s) { s.onchange = function () { var it = R.items[+s.getAttribute('data-vk')]; it.cant = parseFloat(String(s.value).replace(',', '.')) || 1; it.unidad = 'g'; it._fijo = true; pintar(); }; });
+    var sc = document.getElementById('vozSinCliente'); if (sc) sc.onclick = function () { R.cliente = null; pintar(); };
+  }
+  var tmr = null;
+  function alEscribir() { clearTimeout(tmr); tmr = setTimeout(function () { R = interpretar(document.getElementById('vozTxt').value); pintar(); }, 350); }
+  function agregar() {
+    if (!R || !R.items.length) { if (typeof mostrarToast === 'function') mostrarToast('No hay productos para agregar', 'warning'); return; }
+    var n = 0;
+    R.items.forEach(function (it) {
+      var sel = it.opciones[it.elegido || 0]; if (!sel) return;
+      var p = sel.x.p, peso = esPeso(p), cant = it._fijo ? (peso ? Math.round(it.cant) : Math.max(1, Math.round(it.cant))) : cantidadFinal(it, p);
+      var precio = peso ? (p.precio || p.precioVenta || 0) : (p.precio || 0);
+      var base = { idx: sel.x.idx, id: p.id, nombre: p.nombre, precio: precio, tipoVenta: p.tipoVenta, foto: p.foto || '' };
+      if (peso) carrito.push(Object.assign({}, base, { cantidad: cant, precioFinal: Math.round(cant * precio), cantidadDisplay: fm(cant) + 'gr', esPeso: true, itemId: Utils.genId() }));
+      else carrito.push(Object.assign({}, base, { cantidad: cant, esPeso: false, itemId: Utils.genId() }));
+      n++;
+    });
+    if (R.cliente && typeof seleccionarClienteVenta === 'function') { try { seleccionarClienteVenta(R.cliente.nombre); } catch (e) {} }
+    try { renderCarrito(); } catch (e) {}
+    cerrar();
+    if (typeof mostrarToast === 'function') mostrarToast('🎤 Agregué ' + n + ' producto' + (n === 1 ? '' : 's') + ' al carrito', 'success');
+  }
+  function leerEnVoz() {
+    try {
+      if (!R || !window.speechSynthesis) return;
+      var txt = R.items.map(function (it) { var s = it.opciones[it.elegido || 0]; return s ? (cantidadFinal(it, s.x.p) + (esPeso(s.x.p) ? ' gramos de ' : ' ') + s.x.p.nombre.toLowerCase()) : ''; }).filter(Boolean).join(', ');
+      if (R.cliente) txt += ', para ' + R.cliente.nombre.toLowerCase();
+      var u = new SpeechSynthesisUtterance(txt || 'No entendí ningún producto'); u.lang = 'es-AR'; speechSynthesis.cancel(); speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  var rec = null;
+  function microfono() {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    var ta = document.getElementById('vozTxt');
+    if (!SR) { ta.focus(); if (typeof mostrarToast === 'function') mostrarToast('En la PC: hacé clic en el cuadro y apretá Windows + H para dictar. En el celular: tocá el micrófono del teclado.', 'info'); return; }
+    try {
+      if (rec) { rec.stop(); rec = null; return; }
+      rec = new SR(); rec.lang = 'es-AR'; rec.interimResults = false; rec.continuous = false;
+      var b = document.getElementById('vozMic'); if (b) b.textContent = '⏺ Escuchando… (tocá para parar)';
+      rec.onresult = function (e) { var s = ''; for (var i = 0; i < e.results.length; i++) s += e.results[i][0].transcript + ' '; ta.value = (ta.value ? ta.value + ', ' : '') + s.trim(); alEscribir(); };
+      rec.onend = function () { rec = null; var b2 = document.getElementById('vozMic'); if (b2) b2.textContent = '🎙 Hablar'; };
+      rec.onerror = function () { rec = null; ta.focus(); if (typeof mostrarToast === 'function') mostrarToast('No pude usar el micrófono acá: hacé clic en el cuadro y apretá Windows + H (PC) o el micrófono del teclado (celular).', 'info'); };
+      rec.start();
+    } catch (e) { ta.focus(); }
+  }
+  function cerrar() { var m = document.getElementById('vozModal'); if (m) m.remove(); try { if (rec) rec.stop(); } catch (e) {} rec = null; }
+  window._vozAbrir = function () {
+    cerrar(); R = null;
+    var m = document.createElement('div'); m.id = 'vozModal';
+    m.style.cssText = 'position:fixed;inset:0;z-index:2147483600;background:#000c;display:flex;align-items:center;justify-content:center;padding:12px;';
+    m.innerHTML = '<div style="background:#0f172a;border:2px solid #6366f1;border-radius:16px;width:min(640px,100%);max-height:94vh;overflow:auto;padding:14px 16px;color:#e2e8f0;">' +
+      '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><div style="flex:1;font-size:16px;font-weight:900;color:#fff;">🎤 Venta por voz</div>' +
+      '<button type="button" id="vozX" style="background:#334155;border:none;color:#fff;border-radius:50%;width:34px;height:34px;font-weight:900;cursor:pointer;">✕</button></div>' +
+      '<div style="font-size:11px;color:#94a3b8;font-weight:700;margin-bottom:8px;">💻 PC: hacé clic en el cuadro y apretá <b style="color:#fff">Windows + H</b> para dictar · 📱 Celular: tocá el <b style="color:#fff">micrófono del teclado</b></div>' +
+      '<textarea id="vozTxt" rows="3" placeholder="dos coca cola dos litros, un pan lactal, 300 gramos de queso, fiado a Silvia" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #6366f1;background:#020617;color:#fff;font-size:15px;font-weight:700;resize:vertical;"></textarea>' +
+      '<div style="display:flex;gap:8px;margin:8px 0;"><button type="button" id="vozMic" style="flex:1;padding:10px;border-radius:10px;border:1px solid #6366f1;background:#1e1b4b;color:#c7d2fe;font-weight:900;cursor:pointer;">🎙 Hablar</button>' +
+      '<button type="button" id="vozLeer" style="padding:10px 14px;border-radius:10px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:900;cursor:pointer;" title="Leer en voz alta lo que entendí">🔊</button>' +
+      '<button type="button" id="vozBorrar" style="padding:10px 14px;border-radius:10px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:900;cursor:pointer;">Borrar</button></div>' +
+      '<div id="vozRes"></div>' +
+      '<button type="button" id="vozOk" style="width:100%;margin-top:10px;padding:14px;border-radius:12px;border:none;background:#10b981;color:#052e16;font-size:15px;font-weight:900;cursor:pointer;">✓ Agregar al carrito</button></div>';
+    document.body.appendChild(m);
+    var ta = document.getElementById('vozTxt');
+    ta.addEventListener('input', alEscribir);
+    document.getElementById('vozX').onclick = cerrar;
+    document.getElementById('vozOk').onclick = agregar;
+    document.getElementById('vozMic').onclick = microfono;
+    document.getElementById('vozLeer').onclick = leerEnVoz;
+    document.getElementById('vozBorrar').onclick = function () { ta.value = ''; R = null; pintar(); ta.focus(); };
+    m.addEventListener('click', function (e) { if (e.target === m) cerrar(); });
+    pintar(); setTimeout(function () { ta.focus(); }, 50);
+  };
+  window._vozInterpretar = interpretar;   // para pruebas
+})();
+</script>
 <script id="grabacionesScript">
 /* ===== 🎥 Grabaciones de la cámara: abre el video justo en el momento de la venta =====
    Lee la carpeta elegida (ej. F:\GRABACIONES). Nombres: <ip>_<cámara>_<AAAAMMDDhhmmss>.mp4 = hora de inicio del clip. */
