@@ -7276,7 +7276,8 @@ function confirmarVenta() {
     // quedado abierta desde hace rato (el campo se llena solo al abrirla) y la venta saldria con hora vieja.
     const _fechaManual = !!_fechaVentaInput && _fechaVentaInput !== window._fechaVentaAuto;
     const ahora = _fechaManual ? new Date(_fechaVentaInput) : new Date();
-    const idVenta = Utils.genId();
+    // Venta pedida desde el Reproductor con Etiquetas: usa el ID que el reproductor está esperando
+    const idVenta = (window._ventaVideoId && window._ventaVideoId()) || Utils.genId();
     const fechaDisplay = dateToISO(ahora);
 
     // Snapshot carrito + descuento stock
@@ -7414,7 +7415,8 @@ ganancia:     ganancia
     // Envío en background (el payload ya está capturado arriba, no depende del carrito)
   setTimeout(() => {
     fetchSheets({ method: 'POST', body: JSON.stringify(ventaPayload) })
-        .then(() => {
+        .then((resp) => {
+            if (window._ventaVideoLista) window._ventaVideoLista(idVenta, resp);
             if (typeof sincronizarSheets === 'function') return sincronizarSheets();
         })
         .finally(() => { confirmarVenta._guardando = false; });
@@ -7679,7 +7681,7 @@ _sheetEgresosNegocio.forEach(e => {
                     : '<span style="display:inline-flex;width:18px;height:18px;border-radius:3px;background:var(--s-700,#334155);color:#94a3b8;font-size:6px;font-weight:900;align-items:center;justify-content:center;flex-shrink:0;">' + Utils.escHtml(clienteInitials) + '</span>';
                 rows += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">';
                 rows += '<span style="font-size:9px;font-weight:900;color:var(--acc-500,#10b981);text-transform:uppercase;display:inline-flex;align-items:center;gap:6px;">' + Utils.escHtml(v.fecha||'') +
-                    ((typeof window.showDirectoryPicker === 'function') ? '<button type="button" onclick="event.stopPropagation();window._grabVer(\'' + Utils.escHtml(String(v.fechaISO || v.fecha || '')).replace(/'/g, '') + '\')" title="Ver la grabación de la cámara a esta hora" style="background:#1e1b4b;border:1px solid #6366f1;color:#c7d2fe;border-radius:6px;padding:1px 6px;font-size:10px;cursor:pointer;line-height:1.4;">🎥</button>' : '') + '</span>';
+                    ((typeof window.showDirectoryPicker === 'function') ? '<button type="button" onclick="event.stopPropagation();window._grabVer(\'' + Utils.escHtml(String(v.fechaISO || v.fecha || '')).replace(/'/g, '') + '\',false,this.dataset.grabid)" data-grabid="' + Utils.escHtml(String(v.id || v.idSheet || '').trim()) + '" ' + (window._grabAttr ? window._grabAttr(v.id || v.idSheet) : 'title="Ver la grabación de la cámara a esta hora" style="background:#1e1b4b;border:1px solid #6366f1;color:#c7d2fe;border-radius:6px;padding:1px 6px;font-size:10px;cursor:pointer;line-height:1.4;">🎥') + '</button>' : '') + '</span>';
                 rows += '<div style="display:flex;align-items:center;gap:4px;">' + clienteThumb + '<span style="font-size:9px;font-weight:800;color:#e2e8f0;text-transform:uppercase;">' + Utils.escHtml(v.cliente||'-') + '</span></div>';
                 rows += '</div>';
                 // Line 2: productos (uno por línea, estilo compras)
@@ -49325,6 +49327,50 @@ window.spToggleColumnas = function () {
   window._vozInterpretar = interpretar;   // para pruebas
 })();
 </script>
+<script id="ventaVideoScript">
+/* ===== Venta pedida desde el Reproductor con Etiquetas =====
+   El reproductor abre la app con #ventaVideo=<id>&fecha=<AAAA-MM-DDThh:mm>&video=<nombre>.
+   La venta se guarda con ese id y con la hora del video; el reproductor la detecta y etiqueta el video. */
+(function () {
+  var q; try { q = new URLSearchParams(location.hash.slice(1)); } catch (e) { return; }
+  var id = q.get('ventaVideo') || ''; if (!/^\d{13}$/.test(id)) return;
+  var fecha = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(q.get('fecha') || '') ? q.get('fecha') : '', usarFecha = !!fecha, abierta = false, enviada = '', desde = Date.now();
+  var caja = document.createElement('div'); caja.id = 'ventaVideoAviso';
+  caja.style.cssText = 'flex-shrink:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 18px;background:#065f46;color:#d1fae5;font-size:12px;font-weight:800;';
+  function lindo(f) { return f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) + ' ' + f.slice(11); }
+  function dibujar() {
+    caja.innerHTML = '<span style="flex:1;min-width:220px;">🎥 Venta para el video' + (fecha ? ' del ' + lindo(fecha) : '') + '. ' + (usarFecha ? 'Se guarda con la hora del video.' : 'Se guarda con la hora actual.') + '</span>' +
+      (fecha ? '<button type="button" data-a="hora" style="padding:5px 10px;border-radius:8px;border:1px solid #34d399;background:transparent;color:#d1fae5;font-weight:900;cursor:pointer;">' + (usarFecha ? 'Usar la hora actual' : 'Usar la hora del video') + '</button>' : '') +
+      '<button type="button" data-a="no" style="padding:5px 10px;border-radius:8px;border:1px solid #34d399;background:transparent;color:#d1fae5;font-weight:900;cursor:pointer;">No es para el video</button>';
+  }
+  caja.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-a]'); if (!b) return;
+    if (b.dataset.a === 'no') return terminar();
+    usarFecha = !usarFecha; dibujar();
+    var f = document.getElementById('inputFechaVenta'); if (f) f.value = usarFecha ? fecha : (window._fechaVentaAuto || f.value);
+  });
+  function terminar() { id = ''; clearInterval(reloj); caja.remove(); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+  window._ventaVideoId = function () { if (!id) return ''; enviada = id; terminar(); return Number(enviada); };
+  window._ventaVideoLista = function (idVenta, resp) {
+    if (!enviada || String(idVenta) !== enviada) return; enviada = '';
+    var ok = !!(resp && resp.ok), d = document.createElement('div'); d.id = 'ventaVideoFin';
+    d.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483640;max-width:92vw;padding:16px 22px;border-radius:14px;font-size:15px;font-weight:900;color:#fff;cursor:pointer;box-shadow:0 10px 40px #000a;background:' + (ok ? '#065f46' : '#92400e');
+    d.textContent = ok ? '✅ Venta guardada. El reproductor etiqueta el video solo: ya podés volver a él.' : '⏳ La venta quedó pendiente de enviar. No cierres la app hasta que haya internet; después el video se etiqueta solo.';
+    d.onclick = function () { d.remove(); }; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 15000);
+  };
+  dibujar();
+  var reloj = setInterval(function () {
+    var m = document.getElementById('modalVenta'); if (!m || !id) return;
+    var act = m.classList.contains('modal-active');
+    var hay = typeof _sheetProductos !== 'undefined' && _sheetProductos.length && typeof clientesDB !== 'undefined' && clientesDB.length;
+    if (!act && !abierta && (hay || Date.now() - desde > 45000)) { try { abrirNuevaVenta(); act = true; } catch (e) {} }
+    if (!act) return; abierta = true;
+    var tarjeta = m.firstElementChild; if (tarjeta && caja.parentNode !== tarjeta) tarjeta.insertBefore(caja, tarjeta.children[1] || null);
+    // mientras nadie la cambie a mano, la fecha es la del video
+    var f = document.getElementById('inputFechaVenta'); if (f && usarFecha && f.value !== fecha && f.value === window._fechaVentaAuto) f.value = fecha;
+  }, 400);
+})();
+</script>
 <script id="grabacionesScript">
 /* ===== 🎥 Grabaciones de la cámara: abre el video justo en el momento de la venta =====
    Lee la carpeta elegida (ej. F:\GRABACIONES). Nombres: <ip>_<cámara>_<AAAAMMDDhhmmss>.mp4 = hora de inicio del clip. */
@@ -49369,15 +49415,64 @@ window.spToggleColumnas = function () {
   function num2date(s) { s = String(s); return new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10), +s.slice(10, 12), +s.slice(12, 14)); }
   function hhmmss(d) { var z = function (n) { return String(n).padStart(2, '0'); }; return z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()); }
   function ddmm(d) { var z = function (n) { return String(n).padStart(2, '0'); }; return z(d.getDate()) + '/' + z(d.getMonth() + 1); }
-  async function listar(hd) {
-    var out = [];
+  // Recorre también las subcarpetas (GRABACIONES\\20-12-2026) y acepta los videos ya
+  // etiquetados por el Reproductor: <ip>_<cámara>_<fecha> - CLIENTE - PRODUCTO + PRODUCTO.mp4
+  async function listar(hd, nivel, out) {
+    out = out || []; nivel = nivel || 0;
+    var propios = [], indice = null;
     for await (var e of hd.values()) {
-      if (e.kind !== 'file') continue;
-      var m = e.name.match(/_(\d+)_(\d{14})\.mp4$/i); if (!m) continue;
-      out.push({ h: e, nombre: e.name, cam: m[1], ini: num2date(m[2]) });
+      if (e.kind === 'directory') { if (nivel < 3) { try { await listar(e, nivel + 1, out); } catch (x) {} } continue; }
+      if (e.name === 'natanael-videos.json') { indice = e; continue; }
+      var m = e.name.match(/^(.*?)_(\d+)_(\d{14})(?!\d)(.*)\.mp4$/i); if (!m) continue;
+      propios.push({ h: e, nombre: e.name, cam: m[2], ini: num2date(m[3]), clave: (m[1] + '_' + m[2] + '_' + m[3] + '.mp4').toLowerCase(),
+        etq: m[4].replace(/ \(\d+\)$/, '').replace(/^[ _-]+/, '').trim(), venta: '' });
     }
-    return out.sort(function (a, b) { return a.ini - b.ini; });
+    if (indice) { try { var vs = JSON.parse(await (await indice.getFile()).text()).videos || {}; propios.forEach(function (c) { c.venta = String(vs[c.clave] || ''); }); } catch (x) { console.warn('[grabaciones] índice', x); } }
+    Array.prototype.push.apply(out, propios);
+    return nivel ? out : out.sort(function (a, b) { return a.ini - b.ini; });
   }
+
+  // ===== Qué video corresponde a cada venta (lo elige Victor en el Reproductor con Etiquetas) =====
+  var VID = {};   // id de venta -> [nombres de archivo]
+  var EST = 'border-radius:6px;padding:1px 6px;font-size:10px;cursor:pointer;line-height:1.4;';
+  function norm(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim(); }
+  function aspecto(id) {
+    var n = (VID[String(id || '').trim()] || []).length;
+    return n ? { t: 'Ver el video de esta venta', s: 'background:#065f46;border:1px solid #34d399;color:#d1fae5;font-weight:900;' + EST, h: '🎥 ✓' + (n > 1 ? ' ' + n : '') }
+             : { t: 'Ver la grabación de la cámara a esta hora', s: 'background:#1e1b4b;border:1px solid #6366f1;color:#c7d2fe;' + EST, h: '🎥' };
+  }
+  window._grabAttr = function (id) { var a = aspecto(id); return 'title="' + a.t + '" style="' + a.s + '">' + a.h; };
+  function pintar() { document.querySelectorAll('[data-grabid]').forEach(function (b) { var a = aspecto(b.dataset.grabid); b.title = a.t; b.style.cssText = a.s; b.textContent = a.h; }); }
+  function relacionar(clips) {
+    var mapa = {}, porDia = null;
+    var poner = function (id, c) { c.venta = id; (mapa[id] = mapa[id] || []).push(c.nombre); };
+    clips.forEach(function (c) {
+      if (c.venta) return poner(c.venta, c);
+      if (!c.etq) return;
+      // sin índice: coincide si el mismo día hay una venta de ese cliente con todos esos productos
+      var p = c.etq.split(' - '), cli = norm(p.shift()), prods = p.join(' - ').split(' + ').map(norm).filter(function (x) { return x && !/^\d+ MAS$/.test(x); });
+      if (!cli || !prods.length || typeof parseFechaNum !== 'function') return;
+      if (!porDia) { porDia = {}; (window._sheetVentas || []).forEach(function (v) {
+        var n = parseFechaNum(v.fechaISO || v.fecha || ''); if (!n) return; n = String(n).padStart(14, '0');
+        var k = n.slice(0, 8) + norm(v.cliente); (porDia[k] = porDia[k] || []).push({ id: String(v.id || '').trim(), t: num2date(n).getTime(), pr: (v.items || []).map(function (i) { return norm(i.nombre); }) }); }); }
+      var z = function (x) { return String(x).padStart(2, '0'); }, mejor = null;
+      (porDia[c.ini.getFullYear() + z(c.ini.getMonth() + 1) + z(c.ini.getDate()) + cli] || []).forEach(function (v) {
+        if (!prods.every(function (x) { return v.pr.indexOf(x) >= 0; })) return;
+        var d = Math.abs(v.t - c.ini.getTime()); if (!mejor || d < mejor.d) mejor = { d: d, id: v.id }; });
+      if (mejor && mejor.id) poner(mejor.id, c);
+    });
+    VID = mapa; pintar();
+    idb('readwrite', function (s) { return s.put(mapa, 'videos'); }).catch(function () {});
+  }
+  // Al abrir la app muestra lo último que se sabía; si Windows ya dio permiso, relee la carpeta sola.
+  var leyendo = false;
+  async function releer() {
+    if (leyendo || document.hidden || document.getElementById('grabModal')) return; leyendo = true;
+    try { var hd = await leerCarpeta(); if (hd && await hd.queryPermission({ mode: 'read' }) === 'granted') relacionar(await listar(hd)); } catch (e) { console.warn('[grabaciones]', e); }
+    leyendo = false;
+  }
+  idb('readonly', function (s) { return s.get('videos'); }).then(function (m) { if (m) { VID = m; pintar(); } }).catch(function () {});
+  setTimeout(releer, 12000); setInterval(releer, 60000);
   // duración del clip (si el video no se puede leer, a los 4 s sigue igual: nunca se queda colgado)
   function duracion(url) { return new Promise(function (ok) { var listo = false, v = document.createElement('video');
     var fin = function (d) { if (listo) return; listo = true; ok(d); try { v.removeAttribute('src'); v.load(); } catch (e) {} };
@@ -49415,7 +49510,7 @@ window.spToggleColumnas = function () {
       var b = ev.target.closest('[data-g]'); if (!b) return;
       var a = b.getAttribute('data-g');
       if (a === 'x') cerrar();
-      else if (a === 'carpeta') { cerrar(); window._grabVer(S.Ttxt, true); }
+      else if (a === 'carpeta') { cerrar(); window._grabVer(S.Ttxt, true, S.idv); }
       else if (a === 'prev' && S.i > 0) reproducir(S.i - 1, 0);
       else if (a === 'next' && S.i < S.clips.length - 1) reproducir(S.i + 1, 0);
       else if (a === 'vel') { S.vel = +b.getAttribute('data-v') || 1; var vv = document.getElementById('grabVideo'); if (vv) vv.playbackRate = S.vel; var cont = document.getElementById('grabVel'); if (cont) cont.outerHTML = velBtns(); }
@@ -49424,12 +49519,19 @@ window.spToggleColumnas = function () {
       else if (a === 'cam') { S.cam = b.getAttribute('data-c'); elegir(); }
     };
   }
+  function etiqueta(c) {
+    var suya = S.idv && c.venta === S.idv; if (!c.etq && !suya) return '';
+    var varios = S.clips.map(function (x, k) { return x.venta && x.venta === S.idv ? k : -1; }).filter(function (k) { return k >= 0; });
+    return '<div style="margin-bottom:8px;padding:8px 12px;border-radius:10px;font-size:12px;font-weight:900;' + (suya ? 'background:#065f46;color:#d1fae5;' : 'background:#1e293b;color:#fbbf24;') + '">' +
+      (suya ? '✓ Video de esta venta' : '🏷 Video etiquetado') + (c.etq ? ': ' + Utils.escHtml(c.etq) : '') +
+      (varios.length > 1 ? ' ' + varios.map(function (k, n) { return '<button type="button" data-g="clip" data-i="' + k + '" style="margin-left:6px;padding:3px 9px;border-radius:8px;border:1px solid #34d399;background:' + (S.clips[k] === c ? '#34d399;color:#052e1f' : 'transparent;color:#d1fae5') + ';font-weight:900;cursor:pointer;">Video ' + (n + 1) + '</button>'; }).join('') : '') + '</div>';
+  }
   async function reproducir(i, offset) {
     S.i = i; var c = S.clips[i]; if (!c) return;
     if (S.url) URL.revokeObjectURL(S.url);
     S.url = URL.createObjectURL(await c.h.getFile());
     var otra = S.camaras.length > 1 ? camBtns() : '';
-    var m = modal(cab('Cámara ' + c.cam + ' · clip que empieza ' + ddmm(c.ini) + ' ' + hhmmss(c.ini) + ' · ' + (i + 1) + ' de ' + S.clips.length) + otra +
+    var m = modal(cab('Cámara ' + c.cam + ' · clip que empieza ' + ddmm(c.ini) + ' ' + hhmmss(c.ini) + ' · ' + (i + 1) + ' de ' + S.clips.length) + etiqueta(c) + otra +
       '<video id="grabVideo" controls autoplay style="width:100%;max-height:72vh;background:#000;border-radius:10px;"></video>' +
       '<div style="display:flex;gap:8px;margin-top:8px;align-items:center;">' +
       '<button type="button" data-g="prev" ' + (i > 0 ? '' : 'disabled') + ' style="padding:8px 12px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:900;cursor:pointer;">⏮ Clip anterior</button>' +
@@ -49443,7 +49545,9 @@ window.spToggleColumnas = function () {
     v.addEventListener('loadedmetadata', function () { try { v.playbackRate = S.vel; } catch (e) {} try { v.currentTime = Math.max(0, Math.min(offset, (v.duration || 0) - 0.5)); } catch (e) {} });
     v.addEventListener('timeupdate', function () { var el = document.getElementById('grabHora'); if (el) el.textContent = '🕒 ' + hhmmss(new Date(c.ini.getTime() + v.currentTime * 1000)); });
     v.addEventListener('ratechange', function () { if (v.playbackRate !== S.vel && VELS.indexOf(v.playbackRate) >= 0) { S.vel = v.playbackRate; var cont = document.getElementById('grabVel'); if (cont) cont.outerHTML = velBtns(); } });
-    v.addEventListener('ended', function () { if (S.i < S.clips.length - 1) reproducir(S.i + 1, 0); });   // sigue solo con el próximo clip
+    v.addEventListener('ended', function () {
+      if (S.idv && c.venta === S.idv) { var sig = S.clips.findIndex(function (x, k) { return k > S.i && x.venta === S.idv; }); if (sig >= 0) reproducir(sig, 0); return; }   // videos de la misma venta, uno tras otro
+      if (S.i < S.clips.length - 1) reproducir(S.i + 1, 0); });   // sigue solo con el próximo clip
   }
   // ±5 minutos desde lo que se está viendo (puede caer en otro clip; si ahí no grabó, va al clip siguiente)
   async function saltar(seg) {
@@ -49464,6 +49568,8 @@ window.spToggleColumnas = function () {
   }
   async function elegir() {
     S.clips = S.todos.filter(function (c) { return c.cam === S.cam; });
+    var suyo = S.idv ? S.clips.findIndex(function (c) { return c.venta === S.idv; }) : -1;
+    if (suyo >= 0) return reproducir(suyo, 0);      // ya se eligió el video de esta venta
     var T = S.T.getTime(), i = -1;
     S.clips.forEach(function (c, k) { if (c.ini.getTime() <= T) i = k; });
     if (i >= 0) {
@@ -49493,20 +49599,23 @@ window.spToggleColumnas = function () {
       }).join('') : '<div style="padding:20px;text-align:center;color:#94a3b8;font-weight:800;">No hay grabaciones de la cámara ' + S.cam + ' en la carpeta.</div>') + '</div>');
     enganchar(m);
   }
-  window._grabVer = async function (fechaTxt, forzarCarpeta) {
+  window._grabVer = async function (fechaTxt, forzarCarpeta, idVenta) {
     try {
       // por si la hora viene en formato 12 h ("8:52:00 p. m."): pasarla a 24 h antes de leerla
       var ft = String(fechaTxt || '').replace(/,/g, ' ').replace(/(\d{1,2})(:\d{2}(?::\d{2})?)\s*([ap])\.?\s*m\.?/i, function (_, hh, resto, ap) {
         var x = parseInt(hh, 10) % 12; if (/p/i.test(ap)) x += 12; return String(x).padStart(2, '0') + resto; }).replace(/\s+/g, ' ').trim();
       var n = (typeof parseFechaNum === 'function') ? parseFechaNum(ft) : 0;
       if (!n) { if (typeof mostrarToast === 'function') mostrarToast('No pude leer la hora de la venta', 'error'); return; }
-      S.Ttxt = fechaTxt; S.T = num2date(String(n).padStart(14, '0'));
+      S.idv = String(idVenta || '').trim(); S.Ttxt = fechaTxt; S.T = num2date(String(n).padStart(14, '0'));
       var hd = await carpeta(!!forzarCarpeta);
       modal(cab('Buscando la grabación…'));
       S.todos = await listar(hd);
       if (!S.todos.length) { enganchar(modal(cab('') + '<div style="padding:20px;text-align:center;color:#fca5a5;font-weight:800;">En la carpeta <b>' + hd.name + '</b> no hay videos de la cámara (nombres tipo 192.168.100.141_1_20261217085205.mp4).<br><br><button type="button" data-g="carpeta" style="padding:10px 16px;border-radius:10px;border:none;background:#6366f1;color:#fff;font-weight:900;cursor:pointer;">📁 Elegir otra carpeta</button></div>')); return; }
       S.camaras = Array.from(new Set(S.todos.map(function (c) { return c.cam; }))).sort();
       if (!S.cam || S.camaras.indexOf(S.cam) < 0) S.cam = S.camaras[0];
+      relacionar(S.todos);
+      var vinc = S.idv && S.todos.find(function (c) { return c.venta === S.idv; });
+      if (vinc) S.cam = vinc.cam;
       await elegir();
     } catch (e) {
       if (e && e.name === 'AbortError') { cerrar(); if (e.message !== 'cancelado' && typeof mostrarToast === 'function') mostrarToast('No elegiste la carpeta: tocá 🎥 de nuevo y elegí GRABACIONES', 'warning'); return; }
