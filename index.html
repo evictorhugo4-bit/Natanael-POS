@@ -43995,6 +43995,7 @@ window.spToggleColumnas = function () {
   <div class="ct-head">
     <b>📝 Conteo directo</b>
     <select id="ctCat" onchange="ctPintar()" title="Elegir departamento"></select>
+    <select id="ctEst" onchange="ctPintar()" title="Elegir estantería"></select>
     <input id="ctBuscar" class="ct-buscar" type="text" placeholder="Buscar producto…" oninput="ctPintar()">
     <button type="button" class="ct-btn ct-cerrar" style="background:#1e3a8a;color:#bfdbfe;" onclick="ctEscanearBuscar()" title="Escaneá un producto para ir directo a su casillero">📷 Escanear</button>
     <span class="ct-info" id="ctInfo"></span>
@@ -44129,11 +44130,21 @@ window.spToggleColumnas = function () {
         var es = l2.querySelector('.ct-estw'); if (es) es.innerHTML = estHtml(idx);
     }
 
+    // Estantería del producto (columna ESTANTE del Sheet); '__SIN__' = no tiene cargada
+    function estanteDe(idx) { var p = _sheetProductos[idx]; return String((p && p.estante) || '').trim().toUpperCase() || '__SIN__'; }
+    function llenarEstantes() {
+        var n = {}; items.forEach(function (it) { var e = estanteDe(it.idx); n[e] = (n[e] || 0) + 1; });
+        var ks = Object.keys(n).filter(function (k) { return k !== '__SIN__'; }).sort(function (a, b) { return a.localeCompare(b, 'es', { numeric: true }); });
+        $('ctEst').innerHTML = '<option value="">Todas las estanterías</option>' +
+            ks.map(function (k) { return '<option value="' + esc(k) + '">' + esc(k) + ' (' + n[k] + ')</option>'; }).join('') +
+            (n.__SIN__ ? '<option value="__SIN__">Sin estantería (' + n.__SIN__ + ')</option>' : '');
+    }
     window.ctPintar = function () {
-        var cat = $('ctCat').value, q = ($('ctBuscar').value || '').trim().toUpperCase();
+        var cat = $('ctCat').value, est = $('ctEst').value, q = ($('ctBuscar').value || '').trim().toUpperCase();
         var html = '', ultimaCat = null;
         items.forEach(function (it) {
             if (cat && it.catId !== cat) return;
+            if (est && estanteDe(it.idx) !== est) return;
             var p = _sheetProductos[it.idx];
             if (q && String(p.nombre || '').toUpperCase().indexOf(q) < 0) return;
             if (it.catId !== ultimaCat) { ultimaCat = it.catId; html += '<div class="ct-cat">' + esc(it.cat || 'Sin categoría') + '</div>'; }
@@ -44161,6 +44172,7 @@ window.spToggleColumnas = function () {
         items.forEach(function (it) { if (!vistos[it.catId]) { vistos[it.catId] = 1; cats.push(it); } });
         $('ctCat').innerHTML = '<option value="">Todos los departamentos</option>' + cats.map(function (c) { return '<option value="' + esc(c.catId) + '">' + esc(c.cat || 'Sin categoría') + '</option>'; }).join('');
         $('ctBuscar').value = '';
+        llenarEstantes();
         var ok = {}; items.forEach(function (it) { ok[it.idx] = 1; if (!(it.idx in fechas)) fechas[it.idx] = vencOriginal(_sheetProductos[it.idx]); });
         [vals, fechas, pend, marca, estSheet].forEach(function (o) { Object.keys(o).forEach(function (k) { if (!ok[k]) delete o[k]; }); });
         ctPintar();
@@ -44237,7 +44249,7 @@ window.spToggleColumnas = function () {
 
     function irAFila(idx) {
         var f = $('ctf_' + idx);
-        if (!f) { $('ctCat').value = ''; $('ctBuscar').value = ''; ctPintar(); f = $('ctf_' + idx); }
+        if (!f) { $('ctCat').value = ''; $('ctEst').value = ''; $('ctBuscar').value = ''; ctPintar(); f = $('ctf_' + idx); }
         if (!f) { toast('Ese producto no está en la lista actual (cambiá el proveedor)', 'error'); return; }
         try { f.scrollIntoView({ block: 'center' }); } catch (x) {}
         var i = f.querySelector('.ct-in'); if (i) { i.focus(); i.select(); }
