@@ -2193,6 +2193,7 @@ GUARDAR PRODUCTO
 
 </div>
 
+<div id="presuCompras" class="w-full mt-4"></div>
 <div id="listaCompras" class="w-full space-y-3 mt-4"></div>
 
     <!-- →→→→→→→→→→→→→→→→→→→→→→→ PAGOS →→→→→→→→→→→→→→→→→→→→→→→ -->
@@ -5012,6 +5013,7 @@ CONFIRMAR PAGO
                     <button onclick="confirmarCompra()" class="w-full py-4 bg-emerald-500 text-black font-black text-sm rounded-xl uppercase italic shadow-xl btn-action">
                         Confirmar Compra
                     </button>
+                    <button type="button" id="btnPresuCompra" onclick="window._pcoGuardar && window._pcoGuardar()" title="Se guarda para después: no suma stock, ni caja, ni deuda" style="width:100%;padding:12px;border-radius:12px;border:2px dashed #f59e0b;background:#2a1d05;color:#fcd34d;font-weight:900;font-size:12px;text-transform:uppercase;cursor:pointer;">📝 Guardar presupuesto</button>
                 </div>
 
             </div>
@@ -6266,6 +6268,8 @@ _sheetProductos.forEach(p => {
         }
 
         function mostrarToast(msg, tipo = 'ok') {
+            // en el Conteo directo cada fila ya dice "☁ guardado": el cartel tapaba el botón y hacía más lento el paso
+            if (window._ctAbierto && tipo === 'success' && /^✅ (Guardado en Sheet|Sheet ")/.test(String(msg))) return;
             const old = document.getElementById('toast-global');
             if (old) old.remove();
             const t = document.createElement('div');
@@ -9142,6 +9146,7 @@ _sheetEgresosNegocio.forEach(e => {
             try {
                 // Primero intentar vaciar cola de pendientes
                 await _colaFlush();
+                if (window._ctAbierto) return;   // Conteo directo abierto: bajar datos y recalcular todo lo volvía lento. Se sincroniza al cerrar.
                 await sincronizarSheets(true); // true = silencioso
                 // Refrescar tabla de estadísticas si está visible
                 const vistaEst = document.getElementById('vistaEstadisticas');
@@ -43975,6 +43980,9 @@ window.spToggleColumnas = function () {
 #conteoTablaPanel .ct-pie{flex:none;background:#111a2e;border-top:1px solid #1e2a44;padding:8px 10px;display:flex;gap:8px;align-items:center;}
 #conteoTablaPanel .ct-pie .ct-ok{flex:1;padding:12px;font-size:14px;}
 #conteoTablaPanel .ct-fila{display:block;padding:6px 10px 7px;}
+/* rapidez: solo se dibujan las filas que se ven, y las pantallas de atrás quedan congeladas */
+#conteoTablaPanel .ct-fila{content-visibility:auto;contain-intrinsic-size:auto 90px;}
+html.ct-on main,html.ct-on aside{content-visibility:hidden;}
 #conteoTablaPanel .ct-l1{display:grid;grid-template-columns:minmax(0,1fr) 54px 84px 58px;gap:6px;align-items:center;}
 #conteoTablaPanel .ct-l2{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:5px;font-size:10px;font-weight:800;color:#94a3b8;}
 #conteoTablaPanel .ct-fv{background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:6px;padding:3px 4px;font-size:11px;font-weight:800;}
@@ -43994,8 +44002,8 @@ window.spToggleColumnas = function () {
 <div id="conteoTablaPanel" role="dialog" aria-label="Conteo directo en la tabla">
   <div class="ct-head">
     <b>📝 Conteo directo</b>
-    <select id="ctCat" onchange="ctPintar()" title="Elegir departamento"></select>
-    <select id="ctEst" onchange="ctPintar()" title="Elegir estantería"></select>
+    <select id="ctCat" onchange="ctPintar(true)" title="Elegir departamento"></select>
+    <select id="ctEst" onchange="ctPintar(true)" title="Elegir estantería"></select>
     <input id="ctBuscar" class="ct-buscar" type="text" placeholder="Buscar producto…" oninput="ctPintar()">
     <button type="button" class="ct-btn ct-cerrar" style="background:#1e3a8a;color:#bfdbfe;" onclick="ctEscanearBuscar()" title="Escaneá un producto para ir directo a su casillero">📷 Escanear</button>
     <span class="ct-info" id="ctInfo"></span>
@@ -44023,6 +44031,60 @@ window.spToggleColumnas = function () {
     var timers = {};           // idx -> debounce del autoguardado
     var cola = {};             // idx -> trabajo pendiente de enviar al Sheet
     var enviando = false, avisoVenc = {};
+    // ---------- Borrador del conteo: se guarda con cada número y se borra SOLO con "Terminar conteo" ----------
+    // Se guarda por ID de producto (la posición en la lista puede cambiar al sincronizar).
+    var KB = 'natanael_conteo_borrador', horaCont = {}, tB = null, tBN = null;
+    function pidDe(p) { return String((p && (p.id || p.IDPRODUCTOS || p.numeroProd)) || '').trim(); }
+    function leerBorrador() {
+        var a = null, b = null;
+        try { a = JSON.parse(localStorage.getItem(KB) || 'null'); } catch (e) {}
+        try { b = JSON.parse((window.NDB && NDB.getItem(KB)) || 'null'); } catch (e) {}
+        var d = (a && b) ? ((b.t || 0) > (a.t || 0) ? b : a) : (a || b);
+        return d && d.p && !d.fin ? d : null;
+    }
+    function escribirBorrador(d) {
+        var s = JSON.stringify(d);
+        try { localStorage.setItem(KB, s); } catch (e) {}
+        // copia en la memoria que conserva el programa de PC (espaciada: guardar todo el archivo es pesado)
+        if (!tBN) tBN = setTimeout(function () { tBN = null; try { if (window.NDB) NDB.setItem(KB, localStorage.getItem(KB) || s); } catch (e) {} }, 3000);
+    }
+    function guardarBorrador() { clearTimeout(tB); tB = setTimeout(guardarBorradorYa, 400); }
+    function guardarBorradorYa() {
+        clearTimeout(tB); tB = null;
+        var d = { t: Date.now(), est: $('ctEst').value, cat: $('ctCat').value, p: {} }, hay = false;
+        _sheetProductos.forEach(function (p, i) {
+            var v = String(vals[i] || '').trim(), fv = (i in fechas) && cambioFecha(i);
+            if (v === '' && !fv && !falt[i]) return;
+            var id = pidDe(p); if (!id) return;
+            hay = true;
+            d.p[id] = { v: v, s: sistema(i), h: horaCont[i] || '', f: fv ? fechas[i] : undefined, e: estSheet[i] || '', q: falt[i] || 0, o: inicioOrig[i] };
+        });
+        if (hay || leerBorrador()) escribirBorrador(d);
+    }
+    function vaciarConteo() { [vals, fechas, pend, marca, sisSnap, estSheet, inicioOrig, falt, horaCont].forEach(function (o) { Object.keys(o).forEach(function (k) { delete o[k]; }); }); }
+    function borrarBorrador() { clearTimeout(tB); tB = null; clearTimeout(tBN); tBN = null; var s = JSON.stringify({ t: Date.now(), fin: 1 }); try { localStorage.setItem(KB, s); } catch (e) {} try { if (window.NDB) NDB.setItem(KB, s); } catch (e) {} }
+    // Rearma el conteo en curso. Devuelve lo que no llegó a enviarse al Sheet, para reenviarlo con su hora original.
+    function restaurarBorrador() {
+        var d = leerBorrador(), reenviar = []; vaciarConteo(); if (!d) return { d: null, reenviar: reenviar };
+        _sheetProductos.forEach(function (p, i) {
+            var x = d.p[pidDe(p)]; if (!x || (i in sisSnap)) return;
+            if (x.v !== '') { vals[i] = x.v; sisSnap[i] = Number(x.s) || 0; }
+            if (x.f !== undefined) fechas[i] = x.f;
+            if (x.h) horaCont[i] = x.h;
+            if (x.q > 0) falt[i] = x.q;
+            if (x.o) inicioOrig[i] = x.o;
+            if (x.e === 'ok') estSheet[i] = 'ok'; else if (x.v !== '') reenviar.push(i);
+        });
+        return { d: d, reenviar: reenviar };
+    }
+    // Al salir o minimizar la app: guardar en el momento
+    document.addEventListener('visibilitychange', function () { if (document.hidden && window._ctAbierto) { flushTimers(); guardarBorradorYa(); try { if (window.NDB) NDB.setItem(KB, localStorage.getItem(KB)); } catch (e) {} } });
+    window.addEventListener('pagehide', function () { if (window._ctAbierto) guardarBorradorYa(); });
+    window.addEventListener('natanael-ready', function () { setTimeout(function () {
+        var d = leerBorrador(); if (!d || window._ctAbierto) return;
+        var n = Object.keys(d.p).filter(function (k) { return d.p[k].v !== ''; }).length;
+        if (n) toast('📝 Tenés un conteo sin terminar (' + n + ' contados). Abrí Conteo directo para seguir.', 'info');
+    }, 3000); });
     function esc(t) { return (typeof Utils !== 'undefined' && Utils.escHtml) ? Utils.escHtml(t) : String(t).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
     function toast(t, tipo) { try { mostrarToast(t, tipo); } catch (e) {} }
     function $(id) { return document.getElementById(id); }
@@ -44109,7 +44171,9 @@ window.spToggleColumnas = function () {
     }
     function cambioFecha(idx) { return (fechas[idx] || '') !== vencOriginal(_sheetProductos[idx]); }
 
-    function resumen() {
+    var tRes = null;
+    function resumen() { if (!tRes) tRes = setTimeout(function () { tRes = null; resumenYa(); }, 200); }
+    function resumenYa() {
         var hechos = 0, dif = 0, extra = 0;
         items.forEach(function (it) {
             var t = (vals[it.idx] || '').trim();
@@ -44139,15 +44203,22 @@ window.spToggleColumnas = function () {
             ks.map(function (k) { return '<option value="' + esc(k) + '">' + esc(k) + ' (' + n[k] + ')</option>'; }).join('') +
             (n.__SIN__ ? '<option value="__SIN__">Sin estantería (' + n.__SIN__ + ')</option>' : '');
     }
-    window.ctPintar = function () {
+    window.ctPintar = function (cambioFiltro) {
         var cat = $('ctCat').value, est = $('ctEst').value, q = ($('ctBuscar').value || '').trim().toUpperCase();
-        var html = '', ultimaCat = null;
-        items.forEach(function (it) {
+        var html = '', ultimaCat = null, lista = items;
+        if (cambioFiltro === true) guardarBorrador();
+        // por estantería: una sola lista, de mayor a menor stock (sin dividir por departamento)
+        if (est) {
+            lista = items.slice().sort(function (a, b) { return sistema(b.idx) - sistema(a.idx) || String(_sheetProductos[a.idx].nombre).localeCompare(String(_sheetProductos[b.idx].nombre)); });
+            html = '<div class="ct-cat">📍 ' + esc(est === '__SIN__' ? 'Sin estantería' : est) + ' · de mayor a menor</div>';
+        }
+        var cab = html;
+        lista.forEach(function (it) {
             if (cat && it.catId !== cat) return;
             if (est && estanteDe(it.idx) !== est) return;
             var p = _sheetProductos[it.idx];
             if (q && String(p.nombre || '').toUpperCase().indexOf(q) < 0) return;
-            if (it.catId !== ultimaCat) { ultimaCat = it.catId; html += '<div class="ct-cat">' + esc(it.cat || 'Sin categoría') + '</div>'; }
+            if (!est && it.catId !== ultimaCat) { ultimaCat = it.catId; html += '<div class="ct-cat">' + esc(it.cat || 'Sin categoría') + '</div>'; }
             var d = difHtml(it.idx), v = vals[it.idx] || '', ve = vencEstado(fechas[it.idx] || '');
             html += '<div class="ct-fila' + (v.trim() !== '' ? ' ct-hecha' : '') + '" id="ctf_' + it.idx + '">' +
                 '<div class="ct-l1"><div class="ct-nomw">' + fotoHtml(p) + '<div class="ct-nom">' + esc(p.nombre) + '</div></div>' +
@@ -44159,25 +44230,31 @@ window.spToggleColumnas = function () {
                 '<button type="button" class="ct-scan" data-scan="' + it.idx + '" title="Escanear el código de este producto">📷</button>' +
                 '<span class="ct-estw">' + estHtml(it.idx) + '</span></div></div>';
         });
-        $('ctBody').innerHTML = html || '<p style="text-align:center;color:#64748b;font-weight:800;padding:30px;font-size:12px;">No hay productos para mostrar.</p>';
-        resumen();
+        $('ctBody').innerHTML = (html !== cab && html) || '<p style="text-align:center;color:#64748b;font-weight:800;padding:30px;font-size:12px;">No hay productos para mostrar.</p>';
+        resumenYa();
     };
 
     window.ctAbrir = function () {
-        sisSnap = {};
+        if (window._ctAbierto) return;
+        var R = restaurarBorrador();      // conteo sin terminar: vuelve con todos sus números
         items = armarLista();
-        if (items.length) { sisSnap = {}; items.forEach(function (it) { sisSnap[it.idx] = it.sis; }); estSheet = {}; }
+        items.forEach(function (it) { sisSnap[it.idx] = it.sis; });
         if (!items.length) { toast('No hay productos en la tabla. Elegí un proveedor primero.', 'error'); return; }
         var cats = [], vistos = {};
         items.forEach(function (it) { if (!vistos[it.catId]) { vistos[it.catId] = 1; cats.push(it); } });
         $('ctCat').innerHTML = '<option value="">Todos los departamentos</option>' + cats.map(function (c) { return '<option value="' + esc(c.catId) + '">' + esc(c.cat || 'Sin categoría') + '</option>'; }).join('');
         $('ctBuscar').value = '';
         llenarEstantes();
-        var ok = {}; items.forEach(function (it) { ok[it.idx] = 1; if (!(it.idx in fechas)) fechas[it.idx] = vencOriginal(_sheetProductos[it.idx]); });
-        [vals, fechas, pend, marca, estSheet].forEach(function (o) { Object.keys(o).forEach(function (k) { if (!ok[k]) delete o[k]; }); });
+        items.forEach(function (it) { if (!(it.idx in fechas)) fechas[it.idx] = vencOriginal(_sheetProductos[it.idx]); });
+        if (R.d) { $('ctEst').value = R.d.est || ''; if ($('ctEst').selectedIndex < 0) $('ctEst').value = ''; $('ctCat').value = R.d.cat || ''; if ($('ctCat').selectedIndex < 0) $('ctCat').value = ''; }
         ctPintar();
         $('conteoTablaPanel').classList.add('ct-open');
+        scrolls = Array.prototype.map.call(document.querySelectorAll('main'), function (m) { return [m, m.scrollTop]; }).filter(function (x) { return x[1] > 0; });
+        window._ctAbierto = true; document.documentElement.classList.add('ct-on');
+        R.reenviar.forEach(function (i) { autoGuardar(i, horaCont[i]); });
+        var nc = Object.keys(vals).length; if (nc) toast('📝 Seguís con tu conteo: ' + nc + ' ya contado' + (nc === 1 ? '' : 's') + '.', 'info');
     };
+    var scrolls = [];
     /* Respaldo de scroll táctil: si el WebView no desplaza la lista solo, lo hacemos a mano */
     (function () {
         var y0 = 0, s0 = 0, manual = false, ini = false, el = null;
@@ -44195,7 +44272,12 @@ window.spToggleColumnas = function () {
         document.addEventListener('touchend', function () { ini = false; manual = false; el = null; }, { passive: true });
     })();
     window.ctCerrar = function () {
-        flushTimers(); $('conteoTablaPanel').classList.remove('ct-open');
+        flushTimers(); if (!guardando) guardarBorradorYa();
+        $('conteoTablaPanel').classList.remove('ct-open');
+        window._ctAbierto = false; document.documentElement.classList.remove('ct-on');
+        scrolls.forEach(function (x) { x[0].scrollTop = x[1]; }); scrolls = [];
+        $('ctBody').innerHTML = '';
+        setTimeout(function () { try { sincronizarSheetsSilencioso(); } catch (e) {} try { window._fichaRepasar(); } catch (e) {} }, 1500);
         if (sucio) { sucio = false; setTimeout(function () { refrescarApp(true); }, 80); }
     };
 
@@ -44203,29 +44285,29 @@ window.spToggleColumnas = function () {
         var t = e.target; if (!t || !t.classList) return;
         var idx = t.getAttribute('data-idx');
         if (t.classList.contains('ct-in')) {
-            vals[idx] = t.value;
+            vals[idx] = t.value; horaCont[idx] = fechaAhora(); if (t.value.trim() === '') delete falt[idx]; delete estSheet[idx]; guardarBorrador();
             var d = difHtml(idx), el = $('ctd_' + idx), f = $('ctf_' + idx);
             if (el) { el.className = 'ct-dif ' + d.cls; el.textContent = d.txt; }
             if (f) f.classList.toggle('ct-hecha', t.value.trim() !== '');
             resumen();
             clearTimeout(timers[idx]); timers[idx] = setTimeout(function () { delete timers[idx]; autoGuardar(idx); }, 1400);
         } else if (t.classList.contains('ct-fv')) {
-            fechas[idx] = t.value; pintarL2(idx); resumen();
+            fechas[idx] = t.value; pintarL2(idx); resumen(); guardarBorrador();
         }
     });
     document.addEventListener('change', function (e) {
         var t = e.target; if (!t || !t.classList) return;
         var idx = t.getAttribute('data-idx');
-        if (t.classList.contains('ct-in')) { vals[idx] = t.value; clearTimeout(timers[idx]); delete timers[idx]; autoGuardar(idx); }
+        if (t.classList.contains('ct-in')) { vals[idx] = t.value; clearTimeout(timers[idx]); timers[idx] = setTimeout(function () { delete timers[idx]; autoGuardar(idx); }, 250); }   // primero pasa al siguiente, después guarda
         else if (t.classList.contains('ct-fv')) { fechas[idx] = t.value; pintarL2(idx); resumen(); autoGuardar(idx); }
     });
     document.addEventListener('keydown', function (e) {
         var t = e.target; if ((e.key !== 'Enter' && e.keyCode !== 13) || !t || !t.classList || !t.classList.contains('ct-in')) return;
         e.preventDefault();
         vals[t.getAttribute('data-idx')] = t.value;
-        var ins = Array.prototype.slice.call($('ctBody').querySelectorAll('.ct-in'));
-        var n = ins[ins.indexOf(t) + 1];
-        if (n) { n.focus(); n.select(); try { n.scrollIntoView({ block: 'center' }); } catch (x) {} }
+        var fs = t.closest('.ct-fila'), n = null;
+        while (fs && (fs = fs.nextElementSibling)) { if (fs.classList.contains('ct-fila')) { n = fs.querySelector('.ct-in'); break; } }
+        if (n) { n.focus({ preventScroll: true }); try { n.scrollIntoView({ block: 'center' }); } catch (x) {} }
         else { t.blur(); toast('Último producto de la lista. Tocá Terminar conteo.'); }
     });
     document.addEventListener('focusin', function (e) { if (e.target && e.target.classList && e.target.classList.contains('ct-in')) { try { e.target.select(); } catch (x) {} } });
@@ -44378,6 +44460,7 @@ window.spToggleColumnas = function () {
         setTimeout(function () {
             try {
                 var raw = localStorage.getItem(KFALT); if (!raw) return;
+                if (leerBorrador()) return;    // hay un conteo sin terminar: los faltantes siguen ahí hasta "Terminar conteo"
                 var d = JSON.parse(raw); if (!d || !d.l || Date.now() - d.t > 24 * 3600 * 1000) { localStorage.removeItem(KFALT); return; }
                 var fl = [];
                 d.l.forEach(function (x) {
@@ -44394,7 +44477,7 @@ window.spToggleColumnas = function () {
         }, 2500);
     });
     function flushTimers() { Object.keys(timers).forEach(function (k) { clearTimeout(timers[k]); delete timers[k]; autoGuardar(k); }); }
-    function autoGuardar(idx) {
+    function autoGuardar(idx, horaFija) {
         idx = parseInt(idx, 10); var prod = _sheetProductos[idx]; if (!prod) return;
         var t = (vals[idx] || '').trim(), cambioV = cambioFecha(idx), codes = (pend[idx] || []).slice(), real = null;
         if (t !== '') { var v = num(t); if (isNaN(v) || v < 0) { toast('Valor inválido en ' + prod.nombre, 'error'); return; } real = v; }
@@ -44402,7 +44485,8 @@ window.spToggleColumnas = function () {
             if (cambioV && !avisoVenc[idx]) { avisoVenc[idx] = 1; toast('Cargá el stock real de ' + prod.nombre + ' para guardar su vencimiento.', 'info'); }
             return;
         }
-        var fecha = fechaAhora(), job = cola[idx] || { idx: idx, codes: false, real: null, venc: null };
+        var fecha = horaFija || fechaAhora(), job = cola[idx] || { idx: idx, codes: false, real: null, venc: null };
+        job.prod = prod; if (real !== null) horaCont[idx] = fecha;
         if (codes.length) {
             var cs = codigosDe(prod); codes.forEach(function (c) { if (cs.indexOf(c) < 0) cs.push(c); });
             prod.codigos = cs.join(', '); prod.codigo = prod.codigos; prod.codigoBarra = codes[codes.length - 1];
@@ -44424,7 +44508,7 @@ window.spToggleColumnas = function () {
             fechas[idx] = vencOriginal(prod); delete avisoVenc[idx];
         }
         cola[idx] = job; estSheet[idx] = 'env';
-        sucio = true; pintarL2(idx); resumen(); procesarCola();
+        sucio = true; pintarL2(idx); resumen(); guardarBorrador(); procesarCola();
     }
     async function procesarCola() {
         if (enviando) return; enviando = true;
@@ -44432,7 +44516,7 @@ window.spToggleColumnas = function () {
             var k;
             while ((k = Object.keys(cola)[0]) !== undefined) {
                 var job = cola[k]; delete cola[k];
-                var prod = _sheetProductos[job.idx], ok = true;
+                var prod = job.prod || _sheetProductos[job.idx], ok = true;
                 try {
                     var pid = prod.id || prod.IDPRODUCTOS || prod.numeroProd;
                     if (job.codes) {
@@ -44454,7 +44538,7 @@ window.spToggleColumnas = function () {
                     }
                 } catch (e) { ok = false; }
                 if (cola[k]) { estSheet[job.idx] = 'env'; } else estSheet[job.idx] = ok ? 'ok' : 'err';
-                pintarL2(job.idx);
+                pintarL2(job.idx); if (window._ctAbierto) guardarBorrador();
             }
         } finally { enviando = false; }
     }
@@ -44475,10 +44559,10 @@ window.spToggleColumnas = function () {
             setTimeout(function () { refrescarApp(true); }, 80);
             if (faltantes.length) {
                 try {
-                    cargarFaltantesEnVenta(faltantes);
+                    cargarFaltantesEnVenta(faltantes); vaciarConteo(); borrarBorrador();
                     toast('Faltaban unidades en ' + faltantes.length + ' producto' + (faltantes.length === 1 ? '' : 's') + ': quedaron cargadas en Registrar Venta.', 'success');
                 } catch (e) { console.warn('[conteo] venta faltantes', e); toast('No se pudo abrir Registrar Venta', 'error'); }
-            } else if (fallidos) toast('⚠ ' + fallidos + ' producto(s) no llegaron al Sheet. Quedaron guardados en la app.', 'error');
+            } else if (vaciarConteo(), borrarBorrador(), fallidos) toast('⚠ ' + fallidos + ' producto(s) no llegaron al Sheet. Quedaron guardados en la app.', 'error');
             else toast('✅ Conteo terminado: ' + guardados + ' producto' + (guardados === 1 ? '' : 's') + ' guardado' + (guardados === 1 ? '' : 's') + ' en el Sheet.');
         } finally { guardando = false; }
     };
@@ -45561,6 +45645,7 @@ window.spToggleColumnas = function () {
       acceptNode: function(n){
         if (n.nodeType === 1) {
           var tg = n.tagName;
+          if (n.id === 'conteoTablaPanel') return NodeFilter.FILTER_REJECT;
           if (tg === 'SCRIPT' || tg === 'STYLE' || tg === 'SVG' || tg === 'svg' || tg === 'SELECT' || tg === 'TEXTAREA') return NodeFilter.FILTER_REJECT;
           if (n !== raiz && n.classList && n.classList.contains('hidden')) return NodeFilter.FILTER_REJECT;
           if (n !== raiz && n.style && n.style.display === 'none') return NodeFilter.FILTER_REJECT;
@@ -45597,6 +45682,7 @@ window.spToggleColumnas = function () {
   }
   var _pend = null, _raices = [], _todo = false;
   function programar(raiz){
+    if (window._ctAbierto) { _todo = true; return; }   // se repasa al cerrar el conteo
     if (!raiz) _todo = true; else if (!_todo && _raices.indexOf(raiz) === -1) _raices.push(raiz);
     if (_pend) return;
     _pend = setTimeout(function(){
@@ -45607,9 +45693,11 @@ window.spToggleColumnas = function () {
       } catch(e) { console.warn('ficha cliente', e); }
     }, 350);
   }
+  window._fichaRepasar = function(){ programar(); };
   function iniciar(){
     if (!document.body) return setTimeout(iniciar, 300);
     try { new MutationObserver(function(muts){
+      if (window._ctAbierto) { _todo = true; return; }
       for (var i = 0; i < muts.length; i++) {
         var m = muts[i];
         if (m.type === 'characterData') { if (m.target.parentElement) programar(m.target.parentElement); continue; }
@@ -49750,9 +49838,116 @@ window.spToggleColumnas = function () {
     };
     var rOrig = window.renderCarritoCompra;
     window.renderCarritoCompra = function () { var r = rOrig.apply(this, arguments); try { marcar(); } catch (e) {} return r; };
+    // calcularCompra redibuja la lista y borraba los carteles rojos: volver a ponerlos
+    var kOrig = window.calcularCompra;
+    if (typeof kOrig === 'function') window.calcularCompra = function () { var r = kOrig.apply(this, arguments); try { marcar(); } catch (e) {} return r; };
     return true;
   }
   (function intentar(n) { if (!envolver() && n < 40) setTimeout(function () { intentar(n + 1); }, 500); })(0);
+})();
+</script>
+<script id="presupuestoCompraScript">
+/* ===== 📝 Presupuesto de compra =====
+   Se arma en Nueva compra y se guarda sin tocar stock, caja, deuda ni el Sheet.
+   "Realizada" lo abre en Nueva compra; recién al CONFIRMAR se registra como compra y se borra de los presupuestos. */
+(function () {
+  var K = 'natanael_presu_compras', actual = null, cargando = false, borrar = null, abiertos = {};
+  function leer() { var r = null; try { r = window.NDB && NDB.getItem(K); } catch (e) {} if (r == null) { try { r = localStorage.getItem(K); } catch (e) {} } try { var a = JSON.parse(r || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function guardar(a) { var s = JSON.stringify(a); try { if (window.NDB) NDB.setItem(K, s); } catch (e) {} try { localStorage.setItem(K, s); } catch (e) {} }
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fm(n) { try { return Utils.fmt(n); } catch (e) { return String(n); } }
+  function toast(t, k) { try { mostrarToast(t, k); } catch (e) {} }
+  function esFlete(i) { try { return esItemFleteCompra(i); } catch (e) { return false; } }
+  function total(x) { return (x.items || []).filter(function (i) { return !esFlete(i); }).reduce(function (s, i) { return s + (parseFloat(i.costo) || 0) * (parseFloat(i.cantidad) || 0); }, 0); }
+  function fecha(ts) { var d = new Date(ts), z = function (n) { return String(n).padStart(2, '0'); }; return z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
+  function abierta() { var m = $('modalCompra'); return !!(m && m.classList.contains('modal-active')); }
+
+  function cartel(realizar) {
+    var c = $('pcoCartel'); if (c) c.remove();
+    var b = $('btnPresuCompra'); if (b) b.textContent = actual ? '📝 Guardar cambios del presupuesto' : '📝 Guardar presupuesto';
+    if (!actual) return;
+    var cab = $('modalCompra') && $('modalCompra').querySelector('.shrink-0'); if (!cab) return;
+    c = document.createElement('div'); c.id = 'pcoCartel';
+    c.style.cssText = 'flex-shrink:0;padding:9px 18px;background:' + (realizar ? '#052e1a' : '#2a1d05') + ';border-bottom:2px solid ' + (realizar ? '#22c55e' : '#f59e0b') + ';color:' + (realizar ? '#bbf7d0' : '#fde68a') + ';font-size:12px;font-weight:800;';
+    c.textContent = realizar ? '✅ Compra realizada: corregí lo que haya cambiado (cantidades, costos, pago) y tocá CONFIRMAR COMPRA.' : '📝 Estás editando un presupuesto. Todavía no es una compra.';
+    cab.insertAdjacentElement('afterend', c);
+  }
+
+  window._pcoGuardar = function () {
+    var its = []; try { its = carritoCompra.map(function (c) { return Object.assign({}, c); }); } catch (e) {}
+    if (!its.length) { toast('Agregá al menos un producto', 'error'); return; }
+    var a = leer(), viejo = actual && a.find(function (x) { return x.id === actual; });
+    var o = viejo || { id: 'PC' + Date.now(), creado: Date.now() };
+    o.proveedor = ($('inputCompraProveedor').value || '').trim(); o.flete = $('inputCompraFlete').value || ''; o.efectivo = $('inputCompraEfectivo').value || '';
+    o.forma = ($('formaPagoCredito') || {}).value || 'CREDITO'; o.items = its; o.editado = Date.now();
+    if (!viejo) a.unshift(o);
+    guardar(a);
+    var hayTicket = (window._ticketsNuevaCompra || []).length > 0;
+    window._crpSalirIgual = true;                       // un presupuesto no exige revisar los precios de venta
+    try { window.cerrarNuevaCompra(); } finally { window._crpSalirIgual = false; }
+    dibujar();
+    toast('📝 Presupuesto guardado: $' + fm(total(o)) + (hayTicket ? ' · el ticket se adjunta al marcarla realizada' : ''), 'success');
+  };
+
+  function abrir(id, realizar) {
+    var o = leer().find(function (x) { return x.id === id; }); if (!o) { dibujar(); return; }
+    cargando = true; try { window.abrirNuevaCompra(); } finally { cargando = false; }
+    actual = id;
+    carritoCompra = o.items.map(function (i) {
+      var c = Object.assign({}, i);
+      // si no tocaste el precio de venta en el presupuesto, se muestra el que tiene hoy el producto
+      if (!c.ventaModificada) { var p = (_sheetProductos || []).find(function (q) { return String(q.id) === String(c.id); }); if (p && (p.precio || p.precioVenta)) c.venta = p.precio || p.precioVenta; }
+      return c;
+    });
+    $('inputCompraProveedor').value = o.proveedor || ''; $('inputCompraFlete').value = o.flete || ''; $('inputCompraEfectivo').value = o.efectivo || '';
+    if ($('formaPagoCredito')) $('formaPagoCredito').value = o.forma || 'CREDITO';
+    window.renderCarritoCompra(); calcularCompra(); cartel(realizar);
+  }
+
+  function dibujar() {
+    var box = $('presuCompras'); if (!box) return;
+    var a = leer(); if (!a.length) { box.innerHTML = ''; return; }
+    var bt = function (acc, id, txt, bg, col) { return '<button type="button" data-pco="' + acc + '" data-id="' + esc(id) + '" style="padding:9px 13px;border-radius:9px;border:none;background:' + bg + ';color:' + col + ';font-size:11px;font-weight:900;text-transform:uppercase;cursor:pointer;">' + txt + '</button>'; };
+    box.innerHTML = '<div style="border:2px dashed #f59e0b;border-radius:18px;padding:12px 14px;background:#f59e0b0d;">' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:900;color:#fcd34d;text-transform:uppercase;margin-bottom:8px;"><span>📝 Presupuestos de compra (' + a.length + ')</span><span style="font-family:monospace;">$' + fm(a.reduce(function (s, x) { return s + total(x); }, 0)) + '</span></div>' +
+      a.map(function (x) {
+        var n = x.items.filter(function (i) { return !esFlete(i); }).length, ab = abiertos[x.id];
+        return '<div style="background:#1e293b;border:1px solid #334155;border-radius:14px;padding:11px 13px;margin-top:8px;">' +
+          '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;"><div style="min-width:0;"><div style="font-size:10px;font-weight:800;color:#94a3b8;">' + fecha(x.creado) + '</div>' +
+          '<div style="font-size:15px;font-weight:900;color:#fff;text-transform:uppercase;">' + esc(x.proveedor || 'Sin proveedor') + '</div></div>' +
+          '<div style="font-size:16px;font-weight:900;color:#fcd34d;font-family:monospace;">$' + fm(total(x)) + (parseFloat(x.flete) > 0 ? '<div style="font-size:10px;color:#94a3b8;text-align:right;">+ flete $' + fm(parseFloat(x.flete)) + '</div>' : '') + '</div></div>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;">' + bt('ok', x.id, '✅ Realizada', '#16a34a', '#fff') + bt('ed', x.id, 'Editar', '#1e3a8a', '#bfdbfe') +
+          bt('ver', x.id, n + ' producto' + (n === 1 ? '' : 's') + (ab ? ' ▲' : ' ▼'), '#334155', '#e2e8f0') + bt('del', x.id, borrar === x.id ? '¿Seguro? Borrar' : 'Borrar', borrar === x.id ? '#dc2626' : '#7f1d1d', '#fecaca') + '</div>' +
+          (ab ? '<div style="margin-top:9px;">' + x.items.map(function (i) { return '<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 2px;border-top:1px solid #334155;font-size:12px;font-weight:700;color:#e2e8f0;"><span>' + fm(i.cantidad) + ' × ' + esc(i.nombre) + '</span><span style="font-family:monospace;">$' + fm((parseFloat(i.costo) || 0) * (parseFloat(i.cantidad) || 0)) + '</span></div>'; }).join('') + '</div>' : '') + '</div>';
+      }).join('') + '</div>';
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-pco]'); if (!b) return;
+    var id = b.getAttribute('data-id'), acc = b.getAttribute('data-pco');
+    if (acc === 'ok' || acc === 'ed') { borrar = null; return abrir(id, acc === 'ok'); }
+    if (acc === 'ver') abiertos[id] = !abiertos[id];
+    if (acc === 'del') {
+      if (borrar === id) { borrar = null; guardar(leer().filter(function (x) { return x.id !== id; })); toast('Presupuesto borrado'); }
+      else { borrar = id; setTimeout(function () { if (borrar === id) { borrar = null; dibujar(); } }, 4000); }
+    }
+    dibujar();
+  });
+
+  function envolver() {
+    if (!window._crpOk || typeof window.renderCompras !== 'function' || typeof window.abrirNuevaCompra !== 'function') return false;
+    var aO = window.abrirNuevaCompra, cO = window.confirmarCompra, xO = window.cerrarNuevaCompra, rO = window.renderCompras;
+    window.abrirNuevaCompra = function () { var r = aO.apply(this, arguments); if (!cargando) { actual = null; cartel(false); } return r; };
+    window.confirmarCompra = function () {
+      var id = actual, antes = abierta(), r = cO.apply(this, arguments);
+      if (id && antes && !abierta()) { guardar(leer().filter(function (x) { return x.id !== id; })); dibujar(); }   // se registró: deja de ser presupuesto
+      return r;
+    };
+    window.cerrarNuevaCompra = function () { var r = xO.apply(this, arguments); if (!abierta()) { actual = null; cartel(false); } return r; };
+    window.renderCompras = function () { var r = rO.apply(this, arguments); dibujar(); return r; };
+    dibujar(); return true;
+  }
+  (function intentar(n) { if (!envolver() && n < 60) setTimeout(function () { intentar(n + 1); }, 500); })(0);
 })();
 </script>
 <script id="comidasCasaErazoScript">
@@ -49780,7 +49975,7 @@ window.spToggleColumnas = function () {
     return 'CASA ERAZO';
   }
   function ocupado() {
-    if (document.hidden) return true;
+    if (document.hidden || window._ctAbierto) return true;
     if (Date.now() - ultimaAccion < 5000) return true;   // esperar una pausa en el uso
     if (document.getElementById('modalRutina') || document.getElementById('modalControlCaja')) return true;
     var activos = document.querySelectorAll('.modal-overlay.modal-active');
