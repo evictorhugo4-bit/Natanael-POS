@@ -49519,6 +49519,16 @@ window.spToggleColumnas = function () {
       else if (a === 'cam') { S.cam = b.getAttribute('data-c'); elegir(); }
     };
   }
+  // Copia en memoria del MP4 con la pista de sonido anulada (el archivo del disco no se toca)
+  async function quitarSonido(archivo) {
+    var u = new Uint8Array(await archivo.arrayBuffer()), d = new DataView(u.buffer);
+    var tipo = function (p) { return String.fromCharCode(u[p + 4], u[p + 5], u[p + 6], u[p + 7]); };
+    var hijos = function (ini, fin, cb) { for (var p = ini; p + 8 <= fin;) { var n = d.getUint32(p), h = 8; if (n === 1) { n = Number(d.getBigUint64(p + 8)); h = 16; } else if (n === 0) n = fin - p; if (n < h) break; cb(tipo(p), p, p + h, Math.min(p + n, fin)); p += n; } };
+    hijos(0, u.length, function (t, p, a, b) { if (t === 'moov') hijos(a, b, function (t2, p2, a2, b2) { if (t2 === 'trak') hijos(a2, b2, function (t3, p3, a3, b3) { if (t3 === 'mdia') hijos(a3, b3, function (t4, p4, a4) {
+      if (t4 === 'hdlr' && String.fromCharCode(u[a4 + 8], u[a4 + 9], u[a4 + 10], u[a4 + 11]) === 'soun') u.set([102, 114, 101, 101], p2 + 4);   // trak -> free
+    }); }); }); });
+    return new Blob([u], { type: 'video/mp4' });
+  }
   function etiqueta(c) {
     var suya = S.idv && c.venta === S.idv; if (!c.etq && !suya) return '';
     var varios = S.clips.map(function (x, k) { return x.venta && x.venta === S.idv ? k : -1; }).filter(function (k) { return k >= 0; });
@@ -49540,8 +49550,24 @@ window.spToggleColumnas = function () {
       '<button type="button" data-g="p5" style="padding:8px 12px;border-radius:8px;border:1px solid #6366f1;background:#312e81;color:#e0e7ff;font-weight:900;cursor:pointer;">5 min adelante ⏩</button>' +
       '<button type="button" data-g="next" ' + (i < S.clips.length - 1 ? '' : 'disabled') + ' style="padding:8px 12px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:900;cursor:pointer;">Clip siguiente ⏭</button></div>' + velBtns());
     enganchar(m);
-    var v = document.getElementById('grabVideo');
+    var v = document.getElementById('grabVideo'), sinAudio = false;
     v.src = S.url;
+    // Algunos videos de la cámara traen el sonido dañado y el navegador corta todo: se reintenta sin sonido.
+    v.addEventListener('error', async function () {
+      if (document.getElementById('grabVideo') !== v) return;
+      var t = v.currentTime || offset || 0, aviso = document.createElement('div');
+      aviso.style.cssText = 'margin-top:8px;padding:8px 12px;border-radius:10px;font-size:12px;font-weight:800;background:#422006;color:#fde68a;';
+      if (sinAudio) { aviso.textContent = '⚠ Este video no se puede ver acá (' + ((v.error && v.error.message) || 'archivo dañado') + '). Abrilo con el Reproductor con Etiquetas.'; v.insertAdjacentElement('afterend', aviso); return; }
+      sinAudio = true;
+      try {
+        var limpio = await quitarSonido(await c.h.getFile());
+        if (document.getElementById('grabVideo') !== v) return;
+        if (S.url) URL.revokeObjectURL(S.url);
+        S.url = URL.createObjectURL(limpio); offset = t; v.src = S.url;
+        aviso.textContent = '🔇 Se ve sin sonido: el audio de este video vino dañado de la cámara.'; v.insertAdjacentElement('afterend', aviso);
+        var pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
+      } catch (e) { console.warn('[grabaciones] sin sonido', e); }
+    });
     v.addEventListener('loadedmetadata', function () { try { v.playbackRate = S.vel; } catch (e) {} try { v.currentTime = Math.max(0, Math.min(offset, (v.duration || 0) - 0.5)); } catch (e) {} });
     v.addEventListener('timeupdate', function () { var el = document.getElementById('grabHora'); if (el) el.textContent = '🕒 ' + hhmmss(new Date(c.ini.getTime() + v.currentTime * 1000)); });
     v.addEventListener('ratechange', function () { if (v.playbackRate !== S.vel && VELS.indexOf(v.playbackRate) >= 0) { S.vel = v.playbackRate; var cont = document.getElementById('grabVel'); if (cont) cont.outerHTML = velBtns(); } });
