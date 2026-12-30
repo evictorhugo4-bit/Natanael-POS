@@ -9210,10 +9210,10 @@ _sheetEgresosNegocio.forEach(e => {
         // Todas las ventas: locales + sheet sin duplicar
         function todasLasVentas() {
             const idsLocales = new Set(historial.map(h => h.id));
-            return [
+            return _repartirEnOrden([
                 ...historial,
                 ...(_sheetVentas || []).filter(v => !idsLocales.has(v.id))
-            ];
+            ], _pagoVentasSheet);
         }
 
         // DESACTIVADO A PROPÓSITO: ya NO se escribe el STOCK ACTUAL calculado al Sheet
