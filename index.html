@@ -46054,9 +46054,14 @@ html.ct-on main,html.ct-on aside{content-visibility:hidden;}
         var nomUp = ((it.cantidad>1?it.cantidad+'x ':'')+it.nombre).trim().toUpperCase();
         var cr = parseFloat(it.pagoCredito||it.deuda||0)||0;
         var ya = susPagos.filter(function(p){ return String(p.producto||p.PRODUCTO||'').trim().toUpperCase()===nomUp; }).reduce(function(a,p){return a+(parseFloat(p.monto||p.MONTO)||0);},0);
-        return Math.max(0, (cr>0?cr:subs[k]) - ya);
+        // crédito $0 = producto ya cubierto (no usar su precio completo)
+        var conDato = items.some(function(x){ return Number(x.pagoEfectivo)>0 || Number(x.pagoCredito)>0; });
+        return Math.max(0, (conDato ? cr : subs[k]) - ya);
       });
       var sumSal = saldos.reduce(function(a,b){return a+b;},0);
+      // un pago sin producto indicado cubre en orden: primero el primero
+      var sobra = sumSal - restante;
+      if (sobra > 1) { saldos = saldos.map(function(s){ var q = Math.min(s, Math.max(0, sobra)); sobra -= q; return s - q; }); sumSal = restante; }
       if (Math.abs(sumSal - restante) > 1) saldos = items.map(function(_,k){ return sumSub>0 ? restante*subs[k]/sumSub : restante/items.length; });
       var f = v.fechaISO||v.fecha||'', n = fnum(f);
       items.forEach(function(it,k){
