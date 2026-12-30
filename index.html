@@ -7392,6 +7392,10 @@ ganancia:     ganancia
         };
     });
 
+    // La venta guardada en la app lleva el mismo reparto por producto que va al Sheet
+    nuevaVenta.items.forEach((it, k) => { const q = productosPayload[k]; if (q) { it.pagoEfectivo = q.pagoEfectivo; it.pagoCredito = q.pagoCredito; } });
+    if (typeof DB !== 'undefined' && DB.saveHistorial) DB.saveHistorial();
+
     // Buscar IDCLIENTE del cliente seleccionado
     const _clienteObj = clientesDB.find(c => c.nombre.trim().toUpperCase() === cliente.trim().toUpperCase());
     const idCliente   = _clienteObj ? String(_clienteObj.id || _clienteObj.idSheet || '') : '';
@@ -8742,6 +8746,26 @@ _sheetEgresosNegocio.forEach(e => {
         let _comprasFirebase = []; // compras vistas en app/Firebase pero no confirmadas por sheet
         window._comprasFirebase = _comprasFirebase;
         window._comprasSheetCargadas = false;
+        // Lo pagado al vender cubre los productos EN ORDEN (el primero completo, el resto a crédito),
+        // aunque el Sheet lo traiga repartido en proporción. No toca ventas que ya tienen pagos posteriores.
+        function _repartirEnOrden(ventas, pagos) {
+            const conPago = new Set((pagos || []).map(p => String(p.idVenta || p.IDVENTAS || '').trim()));
+            ventas.forEach(v => {
+                const its = v.items || [], cli = String(v.cliente || '').trim().toUpperCase();
+                if (its.length < 2 || !(v.deuda > 0) || !(v.efectivo > 0) || conPago.has(String(v.id || '').trim())) return;
+                if (['CASA ERAZO', 'ERROR VENTA', 'ERROR VENTAS'].includes(cli)) return;
+                const imp = its.map(i => (Number(i.pagoEfectivo) || 0) + (Number(i.pagoCredito) || 0));
+                if (imp.some(x => x <= 0)) return;
+                let resto = v.efectivo;
+                its.forEach((i, k) => {
+                    const ef = Math.round(Math.min(resto, imp[k]) * 100) / 100;
+                    resto = Math.max(0, resto - ef);
+                    i.pagoEfectivo = ef;
+                    i.pagoCredito = Math.round((imp[k] - ef) * 100) / 100;
+                });
+            });
+            return ventas;
+        }
         let _pagoVentasSheet = []; // pagos de PAGO VENTAS del sheet
         window._pagoVentasSheet = _pagoVentasSheet;
         let _sheetAlertaCompra = [];
@@ -9601,7 +9625,7 @@ _sheetEgresosNegocio.forEach(e => {
                             checklist:        String(row['CHECKLIST']||row['Checklist']||'').trim().toUpperCase()
                         });
                     });
-                    _sheetVentas = Object.values(ventasMap);
+                    _sheetVentas = _repartirEnOrden(Object.values(ventasMap), _pagoVentasSheet);
                     window._sheetVentas = _sheetVentas;
                     if (typeof _guardarCache === 'function') _guardarCache();
                     // Debug: verificar efectivo en primeras ventas del día actual
@@ -25841,7 +25865,7 @@ clienteDetalleId = null;
                 // Usar pagoCredito del ítem si existe (más confiable que buscar en _pagoVentasSheet)
                 const creditoItem = parseFloat(item.pagoCredito||item.deuda||0);
                 let saldoItem;
-                if (creditoItem > 0) {
+                if (creditoItem > 0 || items.some(x => Number(x.pagoEfectivo) > 0 || Number(x.pagoCredito) > 0)) {
                     // El ítem ya trae cuánto se debe directamente
                     const nomUp = ((item.cantidad>1?item.cantidad+'x ':'')+item.nombre).trim().toUpperCase();
                     const yaPagItem = (_pagoVentasSheet||[])
@@ -26074,7 +26098,7 @@ clienteDetalleId = null;
                         const nomUp = ((item.cantidad>1?item.cantidad+'x ':'')+item.nombre).trim().toUpperCase();
                         const creditoItem = parseFloat(item.pagoCredito||item.deuda||0);
                         const yaPag = (_pagoVentasSheet||[]).filter(p=>(String(p.idVenta||p.IDVENTAS||'').trim()===idV||String(p.idVenta||p.IDVENTAS||'').trim()===idVSheet)&&String(p.producto||p.PRODUCTO||'').trim().toUpperCase()===nomUp).reduce((a,p)=>a+(parseFloat(p.monto||p.MONTO)||0),0);
-                        const saldoItem = creditoItem > 0 ? Math.max(0, creditoItem - yaPag) : Math.max(0, subTotal - yaPag);
+                        const saldoItem = (creditoItem > 0 || items.some(x => Number(x.pagoEfectivo) > 0 || Number(x.pagoCredito) > 0)) ? Math.max(0, creditoItem - yaPag) : Math.max(0, subTotal - yaPag);
                         return {...item, subTotal, saldoItem};
                     }).filter(i=>i.saldoItem>0);
                     return {
