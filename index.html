@@ -23431,6 +23431,9 @@ cargarOpcionesProducto();
                     imgEl.classList.add('hidden');
                     placeholder.classList.remove('hidden');
                 }
+            } else {
+                const _c = window._tomarCodigoNuevo ? window._tomarCodigoNuevo() : '';
+                if (_c) document.getElementById('pCodigo').value = _c;
             }
             toggleModal('modalProducto', true);
         }
@@ -27605,6 +27608,11 @@ function abrirCrearProductoCompra(nombreInicial) {
     document.getElementById('cpDepto').value     = '';
     document.getElementById('cpVencimiento').value = '';
     document.getElementById('cpCodigos').value   = '';
+    // trae el código escaneado, o el que se escribió en el buscador en lugar del nombre
+    { const _t = String(nombreInicial || '').trim(), _esCod = /^\d{8,14}$/.test(_t);
+      const _c = _esCod ? _t : (window._tomarCodigoNuevo ? window._tomarCodigoNuevo() : '');
+      document.getElementById('cpCodigos').value = _c;
+      if (_esCod) document.getElementById('cpNombre').value = ''; }
     document.getElementById('cpTipoVenta').value = 'Unidad';
     const cpMargenEl = document.getElementById('cpMargen'); if(cpMargenEl) cpMargenEl.value = '';
     
@@ -31269,6 +31277,11 @@ function abrirCrearProductoIngEgr(nombreInicial) {
     document.getElementById('iesDepto').value      = '';
     document.getElementById('iesVencimiento').value= '';
     document.getElementById('iesCodigos').value    = '';
+    // trae el código escaneado, o el que se escribió en el buscador en lugar del nombre
+    { const _t = String(nombreInicial || '').trim(), _esCod = /^\d{8,14}$/.test(_t);
+      const _c = _esCod ? _t : (window._tomarCodigoNuevo ? window._tomarCodigoNuevo() : '');
+      document.getElementById('iesCodigos').value = _c;
+      if (_esCod) document.getElementById('iesNombre').value = ''; }
     document.getElementById('iesTipoVenta').value  = 'Unidad';
     iesQuitarFoto();
 
@@ -38577,6 +38590,7 @@ function verDetalleProveedor(tipo, id){
 
         window._scanSeleccionarProdVS = function(idx) {
             const codigoPendiente = window._scanCodigoPendiente || '';
+            window._codNuevo = null;   // se asigna a un producto que ya existe
             if (_scanModo === 'compra') {
                 const prod = (_sheetProductos || [])[idx];
                 if (prod && codigoPendiente) {
@@ -38667,6 +38681,12 @@ function verDetalleProveedor(tipo, id){
             }
         }
 
+        // Código escaneado que todavía no es de ningún producto: se usa al crear el producto nuevo
+        window._tomarCodigoNuevo = function () {
+            const c = window._codNuevo; window._codNuevo = null;
+            return c && Date.now() - c.t < 300000 && !_buscarProdPorCodigo(c.v) ? c.v : '';
+        };
+
         async function procesarCodigo(codigo, esRemoto) {
             codigo = (codigo || '').replace(/[\r\n\t]/g, '').trim();
             if (!codigo) return;
@@ -38677,6 +38697,7 @@ function verDetalleProveedor(tipo, id){
 
             // Buscar usando función robusta (exacto ? sin ceros ? exhaustivo)
             let prod = _buscarProdPorCodigo(codigo);
+            window._codNuevo = prod ? null : { v: codigo, t: Date.now() };
            
 
 
